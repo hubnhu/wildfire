@@ -1,0 +1,27 @@
+# main only receives accepted staging: PRs to main must come from this
+# repository's staging branch. Required on main as the `from-staging` check.
+# Emergency fixes to main need the owner's admin bypass.
+name: Main source
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  from-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require the head to be this repository's staging branch
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ] || [ "$HEAD_REF" != "staging" ]; then
+            echo "::error::PRs to main must come from $GITHUB_REPOSITORY:staging, not $HEAD_REPO:$HEAD_REF. Open the PR against staging instead."
+            exit 1
+          fi
+          echo "Head is $GITHUB_REPOSITORY:staging."
