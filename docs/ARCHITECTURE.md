@@ -41,6 +41,6 @@ Astro 从 JSON 生成静态页面。`src/lib/content.mjs` 集中维护发布及�
 - **不用数据库**：当前由邮箱处理申请，先避免增加存储、权限和管理系统；需要搜索、分派或跟进时再评估。
 - **Resend 适配器**：专用发送子域与既有收件服务隔离，供应商可替换。
 - **须知单一日期与归档**：页面、邮件和同意校验共用版本，旧正文可追溯，不引入第二套日期。
-- **GitHub Actions 只做检查**：PR 和 main 推送运行 `npm run build:ci`，不用 Secret、不部署；发布仍只由 Workers Builds 承担，避免重复部署链路。
+- **GitHub Actions 只做检查**：PR 及 main、staging 推送运行 `npm run build:ci`；到 main 的 PR 另由 `from-staging` 检查来源是 staging。都不用 Secret、不部署；发布仍只由 Workers Builds 承担，避免重复部署链路。
 
 自动补发需另评估队列与临时附件存储；多人频繁改内容再评估 CMS。持久存储或新增验证码属于范围变化，不能因复用邮件服务自动接入。
