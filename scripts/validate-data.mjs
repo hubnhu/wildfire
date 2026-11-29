@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { projects, initiators, terms, site, roles, roleNames, collaboration } from '../src/lib/content.mjs';
+import { projects, initiators, terms, site, roles, roleNames, collaboration, validateRecruitmentData, validateParticipantCount } from '../src/lib/content.mjs';
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 for (const items of [projects, initiators]) {
@@ -16,6 +16,7 @@ for (const initiator of initiators) {
 assert.equal(new Set(roles.map((role) => role.id)).size, roles.length, '岗位 id 不得重复');
 for (const role of roles) assert(slug.test(role.id) && typeof role.name === 'string' && role.name, '无效岗位');
 assert(initiators.some((item) => item.slug === site.founder), '站点发起人不存在');
+validateParticipantCount(site.participantCount);
 assert.equal(new Set(collaboration.map((item) => item.id)).size, collaboration.length, '协作条目 id 不得重复');
 for (const project of projects) {
   assert(['开发中', '已上线'].includes(project.status), '无效项目状态');
@@ -26,6 +27,7 @@ for (const project of projects) {
   assert(!project.published || project.initiator, '已发布项目必须有发起人');
   assert(!project.initiator || initiators.some((item) => item.slug === project.initiator), '发起人不存在');
   assert(Array.isArray(project.roles) && project.roles.every((item) => Object.hasOwn(roleNames, item.role)), '项目岗位不存在');
+  validateRecruitmentData(project);
   for (const key of ['name', 'oneLiner', 'collaboration']) assert(typeof project[key] === 'string' && project[key]);
   if (project.hasDetailPage) {
     assert(project.about.length && project.progress.length && project.roles.length, '详情页需要内容');

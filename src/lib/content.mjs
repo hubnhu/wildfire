@@ -12,5 +12,48 @@ export const termsVersion = terms.version;
 export const termsLabel = termsVersion || site.termsDraftLabel;
 export const statusOptions = { student: '在校学生', switch: '已经工作，想转行', other: '其他' };
 export const roleNames = Object.fromEntries(roles.map(({ id, name }) => [id, name]));
-export const applicationProjects = (items = projects) => publishedProjects(items);
+export const applicationProjectOptions = (items = projects) => publishedProjects(items);
+export const applicationProjects = (items = projects) => publishedProjects(items).filter(canApplyToProject);
 export const founder = initiators.find((initiator) => initiator.slug === site.founder);
+
+export function getRoleCounts(position) {
+  return {
+    filledCount: position.filledCount ?? 0,
+    requiredCount: position.requiredCount ?? 4,
+  };
+}
+
+export function getRoleRecruitmentText(position) {
+  const { filledCount, requiredCount } = getRoleCounts(position);
+  return `${roleNames[position.role]}（${filledCount}/${requiredCount}）`;
+}
+
+export function isRoleFull(position) {
+  const { filledCount, requiredCount } = getRoleCounts(position);
+  return filledCount >= requiredCount;
+}
+
+export function isProjectFull(project) {
+  return project.roles.length > 0 && project.roles.every(isRoleFull);
+}
+
+export function canApplyToProject(project) {
+  return project.published && !isProjectFull(project);
+}
+
+export function validateParticipantCount(value) {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error('participantCount 必须为非负安全整数');
+  }
+}
+
+export function validateRecruitmentData(project) {
+  for (const position of project.roles) {
+    for (const field of ['filledCount', 'requiredCount']) {
+      const value = position[field];
+      if (value != null && (!Number.isSafeInteger(value) || value < 0)) {
+        throw new Error(`${project.slug}: ${position.role}.${field} 必须为非负安全整数或留空`);
+      }
+    }
+  }
+}
