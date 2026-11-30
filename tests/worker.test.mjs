@@ -85,24 +85,38 @@ test('missing or invalid staging email settings never fall back to production', 
 });
 
 test('open project uses its name in email and accepts every catalog role without project filtering', async () => {
-  const body = form(); body.set('project', 'wildfire'); body.delete('role');
-  body.append('role', 'social'); body.append('role', 'data');
-  let mail;
-  const response = await handleApply(request(body), environment(), { ...options, fetcher: async (_url, init) => { mail = JSON.parse(init.body); return successful(); } });
-  assert.equal(response.status, 200);
-  assert.equal(mail.subject, '【野火申请】测试申请人 · 野火本身');
-  assert.match(mail.text, /想加入哪个项目：野火本身\n想做的岗位：社交媒体运营、数据/);
-  assert.deepEqual(mail.to, [environment().APPLY_TO_EMAIL]);
+  const project = projects.find((item) => item.slug === 'wildfire');
+  const originalRoles = project.roles;
+  try {
+    project.roles = originalRoles.map((role) => ({ ...role, filledCount: 0, requiredCount: 4 }));
+    const body = form(); body.set('project', 'wildfire'); body.delete('role');
+    body.append('role', 'social'); body.append('role', 'data');
+    let mail;
+    const response = await handleApply(request(body), environment(), { ...options, fetcher: async (_url, init) => { mail = JSON.parse(init.body); return successful(); } });
+    assert.equal(response.status, 200);
+    assert.equal(mail.subject, '【野火申请】测试申请人 · 野火本身');
+    assert.match(mail.text, /想加入哪个项目：野火本身\n想做的岗位：社交媒体运营、数据/);
+    assert.deepEqual(mail.to, [environment().APPLY_TO_EMAIL]);
+  } finally {
+    project.roles = originalRoles;
+  }
 });
 
 for (const [slug, name] of [['point', 'Point'], ['holdem-manager', 'Holdem Manager'], ['taste', 'Taste'], ['stadium', 'Stadium']]) test(`${name} application uses the actual project name in mail`, async () => {
-  const body = form(); body.set('project', slug);
-  let mail;
-  const response = await handleApply(request(body), environment(), { ...options, fetcher: async (_url, init) => { mail = JSON.parse(init.body); return successful(); } });
-  assert.equal(response.status, 200);
-  assert.equal(mail.subject, `【野火申请】测试申请人 · ${name}`);
-  assert(mail.text.includes(`想加入哪个项目：${name}`));
-  assert.deepEqual(mail.to, [environment().APPLY_TO_EMAIL]);
+  const project = projects.find((item) => item.slug === slug);
+  const originalRoles = project.roles;
+  try {
+    project.roles = originalRoles.map((role) => ({ ...role, filledCount: 0, requiredCount: 4 }));
+    const body = form(); body.set('project', slug);
+    let mail;
+    const response = await handleApply(request(body), environment(), { ...options, fetcher: async (_url, init) => { mail = JSON.parse(init.body); return successful(); } });
+    assert.equal(response.status, 200);
+    assert.equal(mail.subject, `【野火申请】测试申请人 · ${name}`);
+    assert(mail.text.includes(`想加入哪个项目：${name}`));
+    assert.deepEqual(mail.to, [environment().APPLY_TO_EMAIL]);
+  } finally {
+    project.roles = originalRoles;
+  }
 });
 
 test('unpublished project never sends and invalid roles use the requested message', async () => {
@@ -133,6 +147,27 @@ test('email aliases can be replied to without changing the fixed sender or recei
   assert.equal(mail.reply_to, 'applicant+wildfire@example.invalid');
   assert.equal(mail.from, environment().EMAIL_FROM);
   assert.deepEqual(mail.to, [environment().APPLY_TO_EMAIL]);
+});
+
+test('full projects reject direct POSTs without email while general applications remain open', async () => {
+  const originalRoles = projects.map((project) => project.roles);
+  let sent = 0;
+  const dependencies = { ...options, fetcher: async () => { sent++; return successful(); } };
+  try {
+    for (const project of projects) project.roles = project.roles.map((role) => ({ ...role, filledCount: 5, requiredCount: 4 }));
+    const body = form(); body.set('project', 'wildfire');
+    const rejected = await handleApply(request(body), environment(), dependencies);
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).message, '这个项目暂未开放申请，请重新选择。');
+    assert.equal(sent, 0);
+    assert.equal((await handleApply(request(), environment(), dependencies)).status, 200);
+    assert.equal(sent, 1);
+    projects[0].roles[0].filledCount = 3;
+    assert.equal((await handleApply(request(body), environment(), dependencies)).status, 200);
+    assert.equal(sent, 2);
+  } finally {
+    projects.forEach((project, index) => { project.roles = originalRoles[index]; });
+  }
 });
 
 test('WeChat IDs and free text remain valid contacts without becoming reply headers', async () => {
@@ -249,7 +284,7 @@ test('no-JavaScript success displays the same receipt copy as the application pa
 });
 
 test('unpublished projects are excluded from project displays and direct applications', async () => {
-  const items = [{ slug: 'unpublished-example', initiator: 'bai', published: false }, { slug: 'b', initiator: 'bai', published: true }];
+  const items = [{ slug: 'unpublished-example', initiator: 'bai', published: false, roles: [] }, { slug: 'b', initiator: 'bai', published: true, roles: [] }];
   assert.deepEqual(publishedProjects(items).map((item) => item.slug), ['b']);
   assert.deepEqual(applicationProjects(items).map((item) => item.slug), ['b']);
   assert.deepEqual(initiatorProjects('bai', items).map((item) => item.slug), ['b']);
