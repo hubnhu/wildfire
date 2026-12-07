@@ -143,6 +143,24 @@ test('homepage participant totals, icons and project cards follow data at narrow
       const full = project.roles.length > 0 && project.roles.every((position) => (position.filledCount ?? 0) >= (position.requiredCount ?? 4));
       await expect(card.locator('.status')).toHaveClass(full ? /status-full/ : /status-recruiting/);
       await expect(card.locator('.status')).toHaveText(`${project.status} · ${full ? '已满员' : '招募中'}`);
+      await expect(card.locator('.card-heading h3')).toHaveAttribute('title', project.name);
+      const headingLayout = await card.locator('.card-heading').evaluate((element) => {
+        const title = element.querySelector('h3');
+        const status = element.querySelector('.status').getBoundingClientRect();
+        const titleRect = title.getBoundingClientRect();
+        return {
+          statusBelowTitle: status.top >= titleRect.bottom,
+          leftOffset: Math.abs(status.left - titleRect.left),
+          titleHeight: titleRect.height,
+          lineHeight: parseFloat(getComputedStyle(title).lineHeight),
+          titleWidth: titleRect.width,
+          headingWidth: element.getBoundingClientRect().width,
+        };
+      });
+      expect(headingLayout.statusBelowTitle).toBe(true);
+      expect(headingLayout.leftOffset).toBeLessThan(1);
+      expect(headingLayout.titleHeight).toBeLessThanOrEqual(headingLayout.lineHeight + 1);
+      expect(Math.abs(headingLayout.titleWidth - headingLayout.headingWidth)).toBeLessThan(1);
       await expect(card.locator('.recruitment-role')).toHaveText(project.roles.map((position) => `${roleNames[position.role]}（${position.filledCount ?? 0}/${position.requiredCount ?? 4}）`));
       expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }

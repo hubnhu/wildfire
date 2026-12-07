@@ -41,6 +41,15 @@ export function canApplyToProject(project) {
   return project.published && !isProjectFull(project);
 }
 
+export function validateProjectName(name) {
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new Error('项目名称不能为空');
+  }
+  if (Array.from(name).length > 18) {
+    throw new Error('项目名称不得超过18个字符（包含中文、英文、空格和符号）');
+  }
+}
+
 export function validateParticipantCount(value) {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error('participantCount 必须为非负安全整数');

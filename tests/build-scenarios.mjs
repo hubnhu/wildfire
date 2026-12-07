@@ -79,6 +79,38 @@ try {
     console.log(`PASS ${label}: cards/count/options/initiator and 390px layout`);
   }
 
+  for (const [label, name] of [
+    ['chinese', '野'.repeat(18)],
+    ['english', 'W'.repeat(18)],
+    ['mixed', '中A1! '.repeat(3) + '火?🔥'],
+  ]) {
+    await writeFile(projectPath, JSON.stringify(projects.map((project, index) => index === 0 ? { ...project, name } : project))); build();
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const card = page.locator(`[data-project="${projects[0].slug}"]`);
+      assert.equal(await card.locator('h3').textContent(), name);
+      assert.equal(await card.locator('h3').getAttribute('title'), name);
+      const layout = await card.locator('.card-heading').evaluate((element) => {
+        const title = element.querySelector('h3');
+        const titleRect = title.getBoundingClientRect();
+        const statusRect = element.querySelector('.status').getBoundingClientRect();
+        return {
+          below: statusRect.top >= titleRect.bottom,
+          aligned: Math.abs(statusRect.left - titleRect.left) < 1,
+          singleLine: titleRect.height <= parseFloat(getComputedStyle(title).lineHeight) + 1,
+          fitsCard: element.scrollWidth <= element.clientWidth,
+        };
+      });
+      assert(layout.below && layout.aligned && layout.singleLine && layout.fitsCard, `${label} project heading fails at ${width}px`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (width === 390) await card.screenshot({ path: `artifacts/screenshots/project-heading-${label}-mobile.png` });
+    }
+  }
+  await writeFile(projectPath, originalProjects);
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('PASS project headings: 18-character Chinese, English and mixed names stay on one line; status sits below and left-aligned');
+
   for (const participantCount of [0, 37]) {
     await writeFile(sitePath, JSON.stringify({ ...site, participantCount })); build();
     await page.goto('/');
@@ -221,6 +253,7 @@ try {
 
   // Reject each invalid relationship before page generation.
   const invalidCases = [
+    ...['野'.repeat(19), 'W'.repeat(19), '中A1! '.repeat(3) + '火?🔥!'].map((name) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, name } : project), '项目名称不得超过18个字符']),
     ...[{ label: ' ', url: 'https://example.invalid' }, { label: '博客', url: 'http://example.invalid' }, { label: '博客' }].map((link) => [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: [link] } : item), '发起人链接需要非空 label 和 https:// URL']),
     [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: {} } : item), '发起人 links 必须为数组'],
     [rolePath, [...roles, roles[0]], '岗位 id 不得重复'],

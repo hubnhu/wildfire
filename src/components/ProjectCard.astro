@@ -11,7 +11,7 @@ const full = isProjectFull(project);
 ---
 <article class="project-card" data-project={project.slug}>
   <div class="card-heading">
-    <h3>{project.name}</h3>
+    <h3 title={project.name}>{project.name}</h3>
     <span class:list={['status', { 'status-recruiting': !full, 'status-full': full }]}>{project.status} · {full ? '已满员' : '招募中'}</span>
   </div>
   <p class="body-large secondary">{project.oneLiner}</p>
