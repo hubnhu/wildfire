@@ -14,11 +14,11 @@ const full = isProjectFull(project);
     <h3 title={project.name}>{project.name}</h3>
     <span class:list={['status', { 'status-recruiting': !full, 'status-full': full }]}>{project.status} · {full ? '已满员' : '招募中'}</span>
   </div>
-  <p class="body-large secondary">{project.oneLiner}</p>
-  {project.hasDetailPage && <a class="text-link project-link" href={`/projects/${project.slug}`}>查看项目详情 →</a>}
+  <p class="project-summary body-large secondary" title={project.oneLiner}>{project.oneLiner}</p>
+  <div class="project-details">{project.hasDetailPage && <a class="text-link project-link" href={`/projects/${project.slug}`}>查看项目详情 →</a>}</div>
   <dl class="card-facts">
     <dt>招募（已到位/总需求）</dt>
-    <dd class="recruitment-roles">{project.roles.map((position) => <span class="recruitment-role">{getRoleRecruitmentText(position)}</span>)}</dd>
+    <dd class="recruitment-roles" title={project.roles.map(getRoleRecruitmentText).join('、')}>{project.roles.map((position) => <span class="recruitment-role">{getRoleRecruitmentText(position)}{' '}</span>)}</dd>
     <dt>盈利可能</dt><dd>{project.profitPotential}</dd>
     <dt>合作条件</dt><dd>{project.collaboration}</dd>
     <dt>发起人</dt><dd>{<a class="text-link" href={`/initiators/${initiator.slug}`}>{initiator.name}</a>}</dd>

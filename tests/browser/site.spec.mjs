@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import projects from '../../src/data/projects.json' with { type: 'json' };
 import roles from '../../src/data/roles.json' with { type: 'json' };
 import site from '../../src/data/site.json' with { type: 'json' };
+import { checkProjectCardAlignment } from '../helpers/project-card-layout.mjs';
 
 const routes = ['/', '/projects/stadium', '/initiators/ma', '/projects/point', '/projects/wildfire', '/projects/holdem-manager', '/projects/taste', '/initiators/bai', '/apply', '/terms'];
 const pdf = { name: 'resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF') };
@@ -15,9 +16,9 @@ async function fillForm(page) {
   await page.locator('[name=tos]').check();
 }
 
-test('page routes: mobile overflow, metadata, external requests, labels and keyboard focus', async ({ page }) => {
+test('page routes: mobile overflow, metadata, external requests, labels and keyboard focus', async ({ page, baseURL }) => {
   const remote = [];
-  page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4321')) remote.push(request.url()); });
+  page.on('request', (request) => { if (new URL(request.url()).origin !== new URL(baseURL).origin) remote.push(request.url()); });
   for (const route of routes) {
     const response = await page.goto(route);
     expect(response.status()).toBe(200);
@@ -164,6 +165,7 @@ test('homepage participant totals, icons and project cards follow data at narrow
       await expect(card.locator('.recruitment-role')).toHaveText(project.roles.map((position) => `${roleNames[position.role]}（${position.filledCount ?? 0}/${position.requiredCount ?? 4}）`));
       expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
+    await checkProjectCardAlignment(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
