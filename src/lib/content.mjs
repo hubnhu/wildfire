@@ -50,6 +50,15 @@ export function validateProjectName(name) {
   }
 }
 
+export function validateProjectSummary(summary) {
+  if (typeof summary !== 'string' || !summary.trim()) {
+    throw new Error('项目简介不能为空');
+  }
+  if (Array.from(summary).length > 70) {
+    throw new Error('项目简介不得超过70个字符（包含中文、英文、空格和符号）');
+  }
+}
+
 export function validateParticipantCount(value) {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error('participantCount 必须为非负安全整数');

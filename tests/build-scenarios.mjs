@@ -3,6 +3,7 @@ import { readFile, writeFile, rm, access } from 'node:fs/promises';
 import { spawnSync, spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
+import { checkProjectCardAlignment } from './helpers/project-card-layout.mjs';
 
 const projectPath = 'src/data/projects.json';
 const initiatorPath = 'src/data/initiators.json';
@@ -110,6 +111,37 @@ try {
   await writeFile(projectPath, originalProjects);
   await page.setViewportSize({ width: 390, height: 844 });
   console.log('PASS project headings: 18-character Chinese, English and mixed names stay on one line; status sits below and left-aligned');
+
+  const alignmentProjects = projects.map((project, index) => ({
+    ...project,
+    oneLiner: index === 0 ? '野'.repeat(70) : index === 1 ? 'W'.repeat(70) : '短简介',
+    hasDetailPage: index !== 2,
+    collaboration: index === 0 ? '合成合作条件'.repeat(8) : project.collaboration,
+    roles: index === 0
+      ? roles.map(({ id }) => ({ role: id, description: '合成岗位说明', filledCount: 1234, requiredCount: 5678 }))
+      : project.roles.slice(0, 1),
+  }));
+  await writeFile(projectPath, JSON.stringify(alignmentProjects)); build();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/');
+    await checkProjectCardAlignment(page);
+    const firstCard = page.locator(`[data-project="${projects[0].slug}"]`);
+    assert.equal(await firstCard.locator('.project-summary').textContent(), '野'.repeat(70));
+    assert.equal(await firstCard.locator('.recruitment-role').count(), roles.length);
+    assert(await firstCard.locator('.recruitment-roles').evaluate((element) => element.scrollHeight > element.clientHeight), 'long recruitment should be clamped');
+    assert.equal(await firstCard.locator('.project-summary').evaluate((element) => getComputedStyle(element).webkitLineClamp), '5');
+    assert.equal(await firstCard.locator('.recruitment-roles').evaluate((element) => getComputedStyle(element).webkitLineClamp), '3');
+    assert.equal(await page.locator(`[data-project="${projects[2].slug}"] .project-details a`).count(), 0);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await firstCard.locator('.project-link').click();
+    assert.equal(await page.locator('.role-card').count(), roles.length, 'details retain every recruitment position');
+    await page.goto('/');
+    if (width !== 320) await page.locator('.project-scroller').screenshot({ path: `artifacts/screenshots/project-alignment-${width}.png` });
+  }
+  await writeFile(projectPath, originalProjects);
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('PASS card alignment: five-line summaries, three-line recruitment, shared separators and fact rows, missing detail links and complete detail roles');
 
   for (const participantCount of [0, 37]) {
     await writeFile(sitePath, JSON.stringify({ ...site, participantCount })); build();
@@ -253,6 +285,7 @@ try {
 
   // Reject each invalid relationship before page generation.
   const invalidCases = [
+    ...['野'.repeat(71), 'W'.repeat(71), '中A1! '.repeat(14) + '!'].map((oneLiner) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, oneLiner } : project), '项目简介不得超过70个字符']),
     ...['野'.repeat(19), 'W'.repeat(19), '中A1! '.repeat(3) + '火?🔥!'].map((name) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, name } : project), '项目名称不得超过18个字符']),
     ...[{ label: ' ', url: 'https://example.invalid' }, { label: '博客', url: 'http://example.invalid' }, { label: '博客' }].map((link) => [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: [link] } : item), '发起人链接需要非空 label 和 https:// URL']),
     [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: {} } : item), '发起人 links 必须为数组'],
