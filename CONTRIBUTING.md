@@ -15,10 +15,31 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 - 加岗位：在 `src/data/roles.json` 追加唯一 id 和名称，数组顺序决定表单顺序，项目仅引用 id。
 - 加发起人：在 `src/data/initiators.json` 填唯一 slug、姓名、简介及 bio 段落；至少有一个已发布项目才生成专页。首页发起人由 `src/data/site.json` 的 founder 指定。
 - 发起人可选 `links: [{ "label": "博客", "url": "https://..." }]`。
-- 加项目：在 `src/data/projects.json` 填 [SPEC](docs/SPEC.md#5-内容数据) 字段，引用存在的发起人和岗位；详情岗位须有说明。published 控制展示，已发布且未满员即可申请；下拉框列出全部已发布项目，满员的禁用，接口拒绝其申请。slug 发布后不要改。
-- 更新人数：负责人提供全站参与总人数，在 `src/data/site.json` 的 `participantCount` 单独维护，规则见 [SPEC](docs/SPEC.md#53-发起人及站点)；各岗位 `filledCount`、`requiredCount` 的规则见 [SPEC](docs/SPEC.md#52-项目)。统一由 `scripts/validate-data.mjs` 校验，改完运行数据检查并重新构建部署。
+- 加项目：在 `src/data/projects.json` 按[项目字段](#项目字段)填写，引用存在的发起人和岗位；详情岗位须有说明。published 控制展示，已发布且未满员即可申请；下拉框列出全部已发布项目，满员的禁用，接口拒绝其申请。slug 发布后不要改。
+- 更新人数：负责人提供全站参与总人数，在 `src/data/site.json` 的 `participantCount` 单独维护，不从项目或岗位人数计算，不随项目发布状态变化；各岗位 `filledCount`、`requiredCount` 的规则见[项目字段](#项目字段)。统一由 `scripts/validate-data.mjs` 校验，改完运行数据检查并重新构建部署。
 - 站点大小变化同步 `RESUME_MAX_MB`；公共协作条目在 `src/data/collaboration.json`，按稳定 id 替换说明。
 - 未确认占位由 `scripts/check-content.mjs` 阻止发布。
+
+### 项目字段
+
+`src/data/projects.json` 每项的字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `slug`、`name`、`oneLiner` | 路径、名称及卡片/详情简介 |
+| `status` | 开发中、已上线 |
+| `profitPotential` | 暂无、低、中、高、未知 |
+| `roles` | 有序数组 `{ role: 岗位id, description?: 说明, filledCount?: 已到位人数, requiredCount?: 总需求人数 }`；岗位须存在，有详情页时每项说明必填 |
+| `rolesHeading` | 可选岗位区标题 |
+| `collaboration` | 合作条件，自由文本 |
+| `mode` | cocreate 共创；company 实习或招聘 |
+| `initiator` | 发起人 slug；已发布项目必须引用存在的发起人 |
+| `published` | 控制卡片、计数及发起人列表，不提供仓库保密 |
+| `hasDetailPage` | 是否生成详情；为 false 时不显示详情链接 |
+| `about`、`progress` | 详情介绍与进展 |
+| `externalUrl` | 可选；经负责人确认的体验链接，详情页新标签打开 |
+
+人数为非负安全整数，缺省或 null 的岗位人数按 0/4 处理。已到位人数大于等于需求人数即满员，超额照实展示；需求为 0 的岗位没有缺口。项目须有至少一个岗位且全部满员才视为满员。未获展示许可的资料不入库。
 
 ## 参与须知更新
 
@@ -51,7 +72,7 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 | 可提交 | 不提交 |
 | --- | --- |
 | 源码、网站内容、公共资源及 QR、依赖锁文件 | 密钥、`.dev.vars` 等实际环境文件、账号标识 |
-| 规格、指南、架构和当前状态 | 真实申请、简历、邮件导出、申请人联系方式 |
+| 指南、架构和当前状态 | 真实申请、简历、邮件导出、申请人联系方式 |
 | Wrangler 配置、获准共享的发件邮箱、合成测试夹具 | 本地日志、构建产物、截图、机器状态 |
 
 维护者的私人笔记在忽略的 `docs/local/`，构建不依赖它。忽略目录也不用来保存真实申请或简历，不用强制添加绕过规则。误提交密钥或个人信息后立即通知维护者，由维护者决定撤销凭据或清理历史；忽略规则不清除旧历史。

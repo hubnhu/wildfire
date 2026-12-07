@@ -4,7 +4,7 @@
 
 Astro 从 JSON 生成静态页面。`src/lib/content.mjs` 集中维护发布及申请过滤、岗位表和名称查找、站点发起人、表单枚举及须知版本。`worker/index.mjs` 通过 Workers Static Assets 提供资源，优先处理 `/api/*`，未知 API 返回 404；页面不依赖 JavaScript 阅读。
 
-申请路径：访客 → POST /api/apply → 同源及格式检查 → 限流 → 有界读取 multipart → 蜜罐、字段和附件校验 → 须知及配置一致性 → Resend → 固定收件箱。字段与响应见 [SPEC](SPEC.md#7-申请表)，变量见 [CONTRIBUTING](../CONTRIBUTING.md#环境变量)。
+申请路径：访客 → POST /api/apply → 同源及格式检查 → 限流 → 有界读取 multipart → 蜜罐、字段和附件校验 → 须知及配置一致性 → Resend → 固定收件箱。字段见 `src/pages/apply.astro` 和 `worker/validation.mjs`，变量见 [CONTRIBUTING](../CONTRIBUTING.md#环境变量)。
 
 - 请求必须是 POST、multipart/form-data；返回 JSON 或无 JS 的 HTML。
 - 请求流计数上限是附件限制加 128KiB，不能只信 Content-Length；multipart 和附件仍占请求内存。
@@ -28,7 +28,7 @@ Astro 从 JSON 生成静态页面。`src/lib/content.mjs` 集中维护发布及�
 | 模式 | 构建 / 配置 | 边界 |
 | --- | --- | --- |
 | 开发 | build:draft；serve 或 worker:dev | 允许占位；不代表生产配置 |
-| 正式 | build；wrangler.jsonc；dist/ | 严格内容检查；按产品规格接收申请 |
+| 正式 | build；wrangler.jsonc；dist/ | 严格内容检查；接收真实申请 |
 | 测试站 | build:staging；wrangler.jsonc 的 staging 环境；dist-staging/ | 与正式构建相同，仅禁止索引；测试发信 |
 
 部署流程只在 [DEPLOY](DEPLOY.md) 维护。
