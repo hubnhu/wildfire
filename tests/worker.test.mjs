@@ -5,6 +5,7 @@ import { handleApply } from '../worker/index.mjs';
 import worker from '../worker/index.mjs';
 import { validateResume, validateApplication } from '../worker/validation.mjs';
 import { formatApplicationEmail } from '../worker/email.mjs';
+import { createLocalD1, createLocalR2 } from '../scripts/local-bindings.mjs';
 import { publishedProjects, initiatorProjects, site, applicationProjects, projects, termsVersion } from '../src/lib/content.mjs';
 
 const VERSION = termsVersion;
@@ -24,6 +25,7 @@ const request = (body = form(), headers = {}) => new Request('https://wildfire.e
 const environment = () => ({
   EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 'test-only', EMAIL_FROM: 'apply@wildfire.example', APPLY_TO_EMAIL: 'owner@example.invalid', TERMS_VERSION: VERSION, RESUME_MAX_MB: '5',
   APPLY_RATE_LIMITER: { limit: async () => ({ success: true }) },
+  DB: createLocalD1(), FILES: createLocalR2(),
 });
 const successful = async () => Response.json({ id: 'test-message' });
 const options = { version: VERSION, now: NOW, fetcher: successful };
@@ -224,11 +226,65 @@ test('duplicate fields, unknown role and multiple resumes cannot bypass validati
   }
 });
 
-test('email failure and timeout never report success or expose provider data', async () => {
-  for (const fetcher of [async () => Response.json({ error: 'private provider detail' }, { status: 500 }), async () => { throw new Error('private timeout detail'); }, async () => Response.json({})]) {
-    const response = await handleApply(request(), environment(), { ...options, fetcher });
+const failingFetchers = [async () => Response.json({ error: 'private provider detail' }, { status: 500 }), async () => { throw new Error('private timeout detail'); }, async () => Response.json({})];
+const stored = async (env) => (await env.DB.prepare('SELECT id, resume_key, notified_at FROM applications').all()).results;
+
+test('email failure after the application and resume are stored reports success and leaves the record unnotified', async () => {
+  for (const fetcher of failingFetchers) {
+    const env = environment();
+    const response = await handleApply(request(), env, { ...options, fetcher });
+    assert.equal(response.status, 200);
+    const [record] = await stored(env);
+    assert.equal(record.notified_at, null);
+    assert.equal(env.FILES.objects.has(record.resume_key), true);
+  }
+});
+
+test('email failure without a stored resume never reports success, keeps no record and exposes no provider data', async () => {
+  for (const fetcher of failingFetchers) {
+    const env = { ...environment(), FILES: { put: async () => { throw new Error('storage down'); }, delete: async () => {} } };
+    const response = await handleApply(request(), env, { ...options, fetcher });
     assert.equal(response.status, 502);
     assert.equal((await response.json()).message, '提交没有成功，请稍后再试。');
+    assert.deepEqual(await stored(env), []);
+  }
+});
+
+test('a record that cannot be saved fails the submission, sends no email and leaves no resume behind', async () => {
+  const calls = [];
+  const env = { ...environment(), DB: { prepare: createLocalD1().prepare, batch: async () => { throw new Error('database down'); } } };
+  const response = await handleApply(request(), env, { ...options, fetcher: async () => { calls.push(1); return successful(); } });
+  assert.equal(response.status, 502);
+  assert.equal(calls.length, 0);
+  assert.equal(env.FILES.objects.size, 0);
+  assert.equal((await handleApply(request(), { ...environment(), DB: undefined }, options)).status, 503);
+});
+
+test('successful submit stores every field, the resume bytes and the notification time', async () => {
+  const env = environment();
+  assert.equal((await handleApply(request(), env, options)).status, 200);
+  const record = await env.DB.prepare('SELECT * FROM applications').first();
+  const { id, resume_key: key, ...fields } = record;
+  assert.deepEqual(fields, {
+    submitted_at: NOW.toISOString(), name: '测试申请人', contact: 'test@example.invalid', applicant_status: 'student', project: 'any', time: '如实填写',
+    work: '测试作品', why: '测试申请', terms_version: VERSION, resume_name: 'resume.pdf', resume_size: 40, status: 'new', notified_at: NOW.toISOString(),
+    // A fresh submission has no corrections and no joined project or role.
+    original_name: null, original_contact: null, original_applicant_status: null, original_time: null, edited_at: null, edited_by: null, joined_project: null, joined_role: null,
+  });
+  assert.deepEqual((await env.DB.prepare('SELECT role FROM application_roles WHERE application_id = ? ORDER BY role').bind(id).all()).results.map((row) => row.role), ['design', 'dev']);
+  assert.match(key, /^resumes\/[0-9a-f-]{36}$/);
+  assert.deepEqual(Buffer.from(env.FILES.objects.get(key)), Buffer.from(await pdf().arrayBuffer()));
+});
+
+test('past the resume storage guard the application still succeeds with the resume only in the email', async () => {
+  for (const [resumeLimits, megabytes] of [[{ total: 39 }], [{ daily: 0 }], [undefined, '0']]) {
+    const env = { ...environment(), RESUME_STORAGE_MAX_MB: megabytes };
+    const calls = [];
+    const response = await handleApply(request(), env, { ...options, resumeLimits, fetcher: async (url, init) => { calls.push(init); return successful(); } });
+    assert.equal(response.status, 200);
+    assert.equal(JSON.parse(calls[0].body).attachments.length, 1);
+    assert.equal((await stored(env))[0].resume_key, null);
+    assert.equal(env.FILES.objects.size, 0);
   }
 });
 

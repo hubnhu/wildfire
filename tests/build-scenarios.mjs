@@ -163,13 +163,14 @@ try {
       import assert from 'node:assert/strict';
       import { handleApply } from './worker/index.mjs';
       import { termsVersion, site } from './src/lib/content.mjs';
+      import { createLocalD1, createLocalR2 } from './scripts/local-bindings.mjs';
       const [project, role, expected, projectName] = process.argv.slice(1);
       const form = new FormData();
       for (const [key, value] of Object.entries({ name: '数据场景申请', contact: 'synthetic@example.invalid', status: 'student', project, time: '测试投入', tos: 'yes', termsVersion })) form.set(key, value);
       form.set('role', role); form.set('resume', new File(['%PDF-1.4\\n'], 'synthetic.pdf', { type: 'application/pdf' }));
       let mail, calls = 0;
       const response = await handleApply(new Request('https://example.invalid/api/apply', { method: 'POST', body: form, headers: { Accept: 'application/json' } }), {
-        EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 'synthetic-only', EMAIL_FROM: 'sender@example.invalid', APPLY_TO_EMAIL: 'owner@example.invalid', TERMS_VERSION: termsVersion, RESUME_MAX_MB: String(site.resumeMaxMb), APPLY_RATE_LIMITER: { limit: async () => ({ success: true }) },
+        EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 'synthetic-only', EMAIL_FROM: 'sender@example.invalid', APPLY_TO_EMAIL: 'owner@example.invalid', TERMS_VERSION: termsVersion, RESUME_MAX_MB: String(site.resumeMaxMb), APPLY_RATE_LIMITER: { limit: async () => ({ success: true }) }, DB: createLocalD1(), FILES: createLocalR2(),
       }, { fetcher: async (_url, init) => { calls++; mail = JSON.parse(init.body); return Response.json({ id: 'synthetic-message' }); } });
       assert.equal(response.status, Number(expected));
       if (Number(expected) === 200) {

@@ -1,6 +1,8 @@
 import { site, termsVersion } from '../src/lib/content.mjs';
 import { ApplicationError, validateApplication } from './validation.mjs';
 import { sendApplicationEmail } from './email.mjs';
+import { handleAdmin } from './admin.mjs';
+import { deleteApplication, insertApplication, markNotified, resumeQuotaAvailable } from './db.mjs';
 
 const FAILURE = '提交没有成功，请稍后再试。';
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -12,6 +14,12 @@ function reply(request, status, message, ok = false, extra = {}) {
     return new Response(html, { status, headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
   }
   return Response.json({ ok, message, ...extra }, { status, headers });
+}
+
+// Environments share one account-wide free tier, so the test site sets a smaller cap than the built-in one.
+function resumeLimits(env) {
+  const megabytes = Number(env.RESUME_STORAGE_MAX_MB);
+  return Number.isFinite(megabytes) && megabytes >= 0 && env.RESUME_STORAGE_MAX_MB !== undefined && env.RESUME_STORAGE_MAX_MB !== '' ? { total: megabytes * 1024 * 1024 } : {};
 }
 
 async function limitedFormData(request) {
@@ -56,7 +64,40 @@ export async function handleApply(request, env, dependencies = {}) {
     const version = dependencies.version ?? termsVersion;
     if (!version || env.TERMS_VERSION !== version || Number(env.RESUME_MAX_MB) !== site.resumeMaxMb) return reply(request, 503, FAILURE);
     if (application.termsVersion !== version) return reply(request, 409, '参与须知已更新，请重新阅读并勾选同意后再提交。', false, { termsVersion: version });
-    await sendApplicationEmail(application, version, env, dependencies.fetcher, dependencies.now);
+    if (!env.DB) return reply(request, 503, FAILURE);
+    const now = dependencies.now ?? new Date();
+    const id = crypto.randomUUID();
+    // Past the free-tier guard or on a storage error, the resume travels only as the email attachment.
+    let resumeKey = null;
+    try {
+      if (env.FILES && await resumeQuotaAvailable(env.DB, application.resume.size, now, dependencies.resumeLimits ?? resumeLimits(env))) {
+        const key = `resumes/${crypto.randomUUID()}`;
+        await env.FILES.put(key, await application.resume.arrayBuffer());
+        resumeKey = key;
+      }
+    } catch { resumeKey = null; }
+    try {
+      await insertApplication(env.DB, {
+        id, submittedAt: now.toISOString(), name: application.name, contact: application.contact, applicantStatus: application.status, project: application.project,
+        roles: application.roleIds, time: application.time, work: application.work, why: application.why, termsVersion: version,
+        resumeName: application.resume.name, resumeSize: application.resume.size, resumeKey,
+      });
+    } catch (error) {
+      if (resumeKey) await env.FILES.delete(resumeKey).catch(() => {});
+      throw error;
+    }
+    try {
+      await sendApplicationEmail(application, version, env, dependencies.fetcher, now);
+    } catch (error) {
+      // The stored record keeps the application, so a delivery failure is not the applicant's problem.
+      // Without a stored resume the email was its only copy, and missing email settings must stay loud.
+      if (resumeKey && error?.message !== 'email_not_configured') return reply(request, 200, '', true);
+      await deleteApplication(env.DB, id);
+      if (resumeKey) await env.FILES.delete(resumeKey).catch(() => {});
+      throw error;
+    }
+    // A failed mark only leaves the email time unrecorded; the application itself is saved.
+    await markNotified(env.DB, id, now).catch(() => {});
     return reply(request, 200, '', true);
   } catch (error) {
     if (error instanceof ApplicationError) return reply(request, error.status, error.message);
@@ -69,6 +110,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === '/api/apply') return handleApply(request, env);
+    if (/^\/(api\/)?admin(\/|$)/.test(path)) return handleAdmin(request, env);
     if (path.startsWith('/api/')) return new Response(null, { status: 404 });
     return env.ASSETS.fetch(request);
   },

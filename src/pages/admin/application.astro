@@ -1,0 +1,63 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="申请详情" page="detail">
+  <a class="back-link text-link" href="/admin">← 返回列表</a>
+  <div id="detail" class="stack gap-28" hidden>
+    <header class="stack gap-8">
+      <div class="admin-heading"><h1 class="admin-title" id="d-name"></h1><span class="status" id="d-status"></span></div>
+      <p id="d-summary" class="secondary"></p>
+    </header>
+    <p id="d-others" class="company-note" hidden></p>
+
+    <div class="admin-detail">
+      <div class="stack gap-40">
+        <section class="admin-section">
+          <h2 class="admin-h2">申请人</h2>
+          <dl class="admin-facts" id="d-person"></dl>
+          <p id="d-edited" class="muted small" hidden></p>
+        </section>
+        <section class="admin-section">
+          <h2 class="admin-h2">申请内容</h2>
+          <dl class="admin-facts" id="d-application"></dl>
+        </section>
+        <section class="admin-section">
+          <h2 class="admin-h2">提交记录</h2>
+          <dl class="admin-facts" id="d-record"></dl>
+        </section>
+      </div>
+
+      <aside class="admin-aside" aria-label="跟进">
+        <section class="admin-section">
+          <h2 class="admin-h2">状态</h2>
+          <form id="status-form" class="admin-inline">
+            <select class="field-control" id="d-status-select" name="status" aria-label="修改状态"></select>
+            <button class="button admin-button" type="submit">保存</button>
+          </form>
+          <dl class="admin-facts" id="d-joined"></dl>
+        </section>
+        <section class="admin-section">
+          <h2 class="admin-h2">跟进记录</h2>
+          <form id="note-form" class="admin-note-form">
+            <textarea class="field-control" id="d-note" name="body" rows="2" maxlength="5000" required aria-label="添加备注" placeholder="写一条备注"></textarea>
+            <button class="button admin-button" type="submit">添加备注</button>
+          </form>
+          <ul id="d-log" class="admin-log"></ul>
+        </section>
+      </aside>
+    </div>
+
+    <dialog id="d-log-dialog" class="admin-dialog" aria-labelledby="d-log-title">
+      <div class="admin-dialog-panel">
+        <div class="admin-dialog-head"><h2 class="admin-h2" id="d-log-title">跟进记录</h2><button id="d-log-close" class="admin-plain" type="button">关闭</button></div>
+        <ul id="d-log-all" class="admin-log"></ul>
+      </div>
+    </dialog>
+
+    <section class="stack gap-14 admin-danger">
+      <h2 class="admin-h2">删除</h2>
+      <p class="secondary small">彻底删除这条申请及其备注、状态记录和简历文件，不可恢复。收件邮箱里的申请邮件不受影响，需要另行删除。</p>
+      <button id="d-delete" class="button button-outline admin-button" type="button">删除这条申请</button>
+    </section>
+  </div>
+</AdminLayout>

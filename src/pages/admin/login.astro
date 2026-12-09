@@ -1,0 +1,8 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="登录" page="login" nav={false}>
+  <h1 class="admin-title">管理后台</h1>
+  <p class="secondary">仅限野火负责人使用。</p>
+  <a class="button" href="/admin/auth/google">使用 Google 登录</a>
+</AdminLayout>
