@@ -60,7 +60,7 @@ async function rolesFor(db, ids) {
 export async function listApplications(db, filters, page = 1) {
   const { sql, values } = filterClause(filters);
   const { total } = await db.prepare(`SELECT COUNT(*) AS total FROM applications${sql}`).bind(...values).first();
-  const items = await all(db.prepare(`SELECT id, submitted_at, name, real_name, project, status, notified_at, resume_key FROM applications${sql} ORDER BY submitted_at DESC, id LIMIT ? OFFSET ?`).bind(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE));
+  const items = await all(db.prepare(`SELECT id, submitted_at, name, real_name, project, status, resume_key FROM applications${sql} ORDER BY submitted_at DESC, id LIMIT ? OFFSET ?`).bind(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE));
   const roles = await rolesFor(db, items.map((item) => item.id));
   return { total, items: items.map((item) => ({ ...item, roles: roles.get(item.id) })) };
 }

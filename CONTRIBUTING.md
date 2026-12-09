@@ -87,4 +87,6 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 
 运行 `npm test`、`npm run check:data`、`npm run build:ci`。页面变化运行 `npm run test:browser`；数据或归档变化运行 `npm run test:data-build`，该测试暂改并恢复数据，勿同时编辑。配置变化按 [DEPLOY](docs/DEPLOY.md#手动发布与打包检查) 做 dry-run。
 
-PR 说明写清行为、原因和实际跑过的检查。真实验证范围见 [PROJECT](docs/PROJECT.md#验证现状)。
+提 PR 前先自己审一遍，能解决的问题尽量先解决：每个新行为或修复都有测试，而且把改动撤掉时这个测试会失败；测试断言用户看得到的结果，期望值手写，不从被测代码算出来；改动留下的无用代码、配置和文档一并删掉。维护者自己用的是公开的 [engineering-standard](https://github.com/hubnhu/engineering-standard) 技能，可以直接拿来给编码代理用；不强制，用你自己的代码整洁和测试规范也行，达到上面几条即可。维护者合入前仍会做代码审查，自查是为了少来回。
+
+PR 说明写清行为、原因和实际跑过的检查，以及没解决的问题和没跑的检查。真实验证范围见 [PROJECT](docs/PROJECT.md#验证现状)。

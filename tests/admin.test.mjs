@@ -170,7 +170,7 @@ test('a submitted application appears in the list and detail with the same field
   const admin = await signedIn(env);
   const { total, items } = await admin.get('/api/admin/applications');
   assert.equal(total, 1);
-  assert.deepEqual({ ...items[0], id: '', resume_key: '' }, { id: '', submitted_at: NOW.toISOString(), name: '<b>甲</b>', real_name: '<b>甲</b>', project: 'stadium', status: 'new', notified_at: NOW.toISOString(), resume_key: '', roles: ['design', 'dev'] });
+  assert.deepEqual({ ...items[0], id: '', resume_key: '' }, { id: '', submitted_at: NOW.toISOString(), name: '<b>甲</b>', real_name: '<b>甲</b>', project: 'stadium', status: 'new', resume_key: '', roles: ['design', 'dev'] });
   const detail = await admin.get(`/api/admin/applications/${items[0].id}`);
   assert.deepEqual([detail.contact, detail.applicant_status, detail.time, detail.work, detail.terms_version, detail.resume_name, detail.resume_size], ['wechat-test', 'student', '每周十小时', '作品\r\n第二行', termsVersion, '测试 简历.pdf', 64]);
   const resume = await admin.send(`/api/admin/applications/${items[0].id}/resume`);
