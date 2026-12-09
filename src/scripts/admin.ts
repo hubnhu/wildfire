@@ -4,7 +4,7 @@ type Meta = {
   email: string; pageSize: number; statuses: Record<string, string>; applicantStatuses: Record<string, string>;
   projects: (Named & { slug: string })[]; roles: (Named & { id: string })[];
 };
-type Row = { id: string; submitted_at: string; name: string; real_name: string; project: string; status: string; notified_at: string | null; resume_key: string | null; roles: string[] };
+type Row = { id: string; submitted_at: string; name: string; real_name: string; project: string; status: string; resume_key: string | null; roles: string[] };
 type Detail = Row & {
   original_name: string | null; original_contact: string | null; original_applicant_status: string | null; original_time: string | null;
   edited_at: string | null; joined_project: string | null; joined_role: string | null;
