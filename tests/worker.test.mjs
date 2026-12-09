@@ -269,7 +269,7 @@ test('successful submit stores every field, the resume bytes and the notificatio
     submitted_at: NOW.toISOString(), name: '测试申请人', contact: 'test@example.invalid', applicant_status: 'student', project: 'any', time: '如实填写',
     work: '测试作品', why: '测试申请', terms_version: VERSION, resume_name: 'resume.pdf', resume_size: 40, status: 'new', notified_at: NOW.toISOString(),
     // A fresh submission has no corrections and no joined project or role.
-    original_name: null, original_contact: null, original_applicant_status: null, original_time: null, edited_at: null, edited_by: null, joined_project: null, joined_role: null,
+    original_name: null, original_contact: null, original_applicant_status: null, original_time: null, edited_at: null, edited_by: null, joined_project: null, joined_role: null, real_name: '测试申请人',
   });
   assert.deepEqual((await env.DB.prepare('SELECT role FROM application_roles WHERE application_id = ? ORDER BY role').bind(id).all()).results.map((row) => row.role), ['design', 'dev']);
   assert.match(key, /^resumes\/[0-9a-f-]{36}$/);

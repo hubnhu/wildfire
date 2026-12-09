@@ -4,7 +4,7 @@ type Meta = {
   email: string; pageSize: number; statuses: Record<string, string>; applicantStatuses: Record<string, string>;
   projects: (Named & { slug: string })[]; roles: (Named & { id: string })[];
 };
-type Row = { id: string; submitted_at: string; name: string; project: string; status: string; notified_at: string | null; resume_key: string | null; roles: string[] };
+type Row = { id: string; submitted_at: string; name: string; real_name: string; project: string; status: string; notified_at: string | null; resume_key: string | null; roles: string[] };
 type Detail = Row & {
   original_name: string | null; original_contact: string | null; original_applicant_status: string | null; original_time: string | null;
   edited_at: string | null; joined_project: string | null; joined_role: string | null;
@@ -96,9 +96,11 @@ async function listPage() {
   for (const item of items) {
     const row = el('tr');
     const name = el('td');
-    const link = el('a', item.name);
+    const link = el('a', item.real_name);
     link.href = `/admin/application?id=${item.id}`;
     name.append(link);
+    // The applicant's own name for themselves, when it differs from the admin's name for them.
+    if (item.real_name !== item.name) name.append(el('div', `称呼：${item.name}`, 'admin-alias'));
     const status = el('td');
     status.append(el('span', label.status(item.status), 'status'));
     if (!item.resume_key) status.append(' ', el('span', '简历见邮件', 'status'));
@@ -128,10 +130,11 @@ async function detailPage() {
   const id = params.get('id') || '';
   const base = `/api/admin/applications/${encodeURIComponent(id)}`;
   const application = await call<Detail>(base);
-  document.title = `${application.name} · 野火后台`;
-  $('#d-name').textContent = application.name;
+  const displayName = application.real_name;
+  document.title = `${displayName} · 野火后台`;
+  $('#d-name').textContent = displayName;
   $('#d-status').textContent = label.status(application.status);
-  $('#d-summary').textContent = `申请${label.project(application.project)} · ${application.roles.map(label.role).join('、') || '未选岗位'} · 提交于 ${beijingTime(application.submitted_at)}`;
+  $('#d-summary').textContent = `${displayName !== application.name ? `称呼“${application.name}” · ` : ''}申请${label.project(application.project)} · ${application.roles.map(label.role).join('、') || '未选岗位'} · 提交于 ${beijingTime(application.submitted_at)}`;
 
   if (application.others.length) {
     const others = $('#d-others');
@@ -148,14 +151,13 @@ async function detailPage() {
     try { await work(); done(); } catch (error) { showError((error as Error).message); }
   };
 
-  // A fact the admin can change in place. `original` is what the applicant submitted, when it differs.
-  type Edit = { field: string; value: string; options?: [string, string][]; maxLength?: number; original?: string | null };
+  // A fact the admin can change in place.
+  type Edit = { field: string; value: string; options?: [string, string][]; maxLength?: number };
   const fact = (list: string, term: string, display: string, edit?: Edit, ...extra: Node[]) => {
     const value = el('dd');
     const show = () => {
       const row = el('div', '', 'admin-fact');
       row.append(el('span', display));
-      if (edit?.original != null) row.append(el('span', '已修改', 'status'));
       if (edit) {
         const change = el('button', '修改', 'admin-plain');
         change.type = 'button';
@@ -164,7 +166,6 @@ async function detailPage() {
         row.append(change);
       }
       row.append(...extra);
-      if (edit?.original != null) row.append(el('span', `提交时填写：${edit.original}`, 'admin-fact-original'));
       value.replaceChildren(row);
     };
     const open = () => {
@@ -191,11 +192,18 @@ async function detailPage() {
     $(list).append(pair);
   };
   const unset = '未填写';
-  const original = (value: string | null, name: (id: string) => string = (id) => id) => (value === null ? null : name(value));
-  fact('#d-person', '称呼', application.name, { field: 'name', value: application.name, maxLength: 100, original: application.original_name });
-  fact('#d-person', '联系方式', application.contact, { field: 'contact', value: application.contact, maxLength: 200, original: application.original_contact });
-  fact('#d-person', '现在的状态', label.applicantStatus(application.applicant_status), { field: 'applicantStatus', value: application.applicant_status, options: Object.entries(meta.applicantStatuses), original: original(application.original_applicant_status, label.applicantStatus) });
-  fact('#d-person', '每周投入时间', application.time, { field: 'time', value: application.time, maxLength: 200, original: application.original_time });
+  fact('#d-person', '姓名', displayName, { field: 'realName', value: displayName, maxLength: 100 });
+  fact('#d-person', '称呼', application.name, { field: 'name', value: application.name, maxLength: 100 });
+  const copy = el('button', '复制', 'admin-plain');
+  copy.type = 'button';
+  copy.setAttribute('aria-label', '复制联系方式');
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(application.contact); copy.textContent = '已复制'; setTimeout(() => { copy.textContent = '复制'; }, 2000); }
+    catch { showError('没有复制成功，请手动选择后复制。'); }
+  });
+  fact('#d-person', '联系方式', application.contact, { field: 'contact', value: application.contact, maxLength: 200 }, copy);
+  fact('#d-person', '现在的状态', label.applicantStatus(application.applicant_status), { field: 'applicantStatus', value: application.applicant_status, options: Object.entries(meta.applicantStatuses) });
+  fact('#d-person', '每周投入时间', application.time, { field: 'time', value: application.time, maxLength: 200 });
   if (application.edited_at) { const edited = $('#d-edited'); edited.textContent = `资料最近修改：${beijingTime(application.edited_at)}`; edited.hidden = false; }
 
   fact('#d-application', '想加入的项目', label.project(application.project));
@@ -268,7 +276,7 @@ async function detailPage() {
   });
 
   $('#d-delete').addEventListener('click', () => {
-    if (!confirm(`确定彻底删除“${application.name}”的这条申请吗？备注、状态历史和简历会一并删除，不可恢复。`)) return;
+    if (!confirm(`确定彻底删除“${displayName}”的这条申请吗？备注、状态历史和简历会一并删除，不可恢复。`)) return;
     act(() => call(base, 'DELETE'), () => { location.href = '/admin'; });
   });
   $('#detail').hidden = false;

@@ -21,8 +21,8 @@ export async function resumeQuotaAvailable(db, size, now, limits = {}) {
 
 export async function insertApplication(db, record) {
   await db.batch([
-    db.prepare('INSERT INTO applications (id, submitted_at, name, contact, applicant_status, project, time, work, why, terms_version, resume_name, resume_size, resume_key, status, notified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)')
-      .bind(record.id, record.submittedAt, record.name, record.contact, record.applicantStatus, record.project, record.time, record.work, record.why, record.termsVersion, record.resumeName, record.resumeSize, record.resumeKey, 'new'),
+    db.prepare('INSERT INTO applications (id, submitted_at, name, contact, applicant_status, project, time, work, why, terms_version, resume_name, resume_size, resume_key, status, notified_at, real_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)')
+      .bind(record.id, record.submittedAt, record.name, record.contact, record.applicantStatus, record.project, record.time, record.work, record.why, record.termsVersion, record.resumeName, record.resumeSize, record.resumeKey, 'new', record.name),
     ...record.roles.map((role) => db.prepare('INSERT INTO application_roles (application_id, role) VALUES (?, ?)').bind(record.id, role)),
   ]);
 }
@@ -43,8 +43,8 @@ function filterClause({ project, status, role, from, to, q }) {
   if (status) { where.push('status = ?'); values.push(status); }
   if (from) { where.push('submitted_at >= ?'); values.push(from); }
   if (to) { where.push('submitted_at < ?'); values.push(to); }
-  // Substring match on the current name or contact; the user's % and _ are literal.
-  if (q) { const pattern = `%${q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`; where.push("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(contact) LIKE ? ESCAPE '\\')"); values.push(pattern, pattern); }
+  // Substring match on the current values only: the admin's name, the applicant's own name, the contact; the user's % and _ are literal.
+  if (q) { const pattern = `%${q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`; where.push("(LOWER(real_name) LIKE ? ESCAPE '\\' OR LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(contact) LIKE ? ESCAPE '\\')"); values.push(pattern, pattern, pattern); }
   if (role) { where.push('EXISTS (SELECT 1 FROM application_roles WHERE application_roles.application_id = applications.id AND application_roles.role = ?)'); values.push(role); }
   return { sql: where.length ? ` WHERE ${where.join(' AND ')}` : '', values };
 }
@@ -60,7 +60,7 @@ async function rolesFor(db, ids) {
 export async function listApplications(db, filters, page = 1) {
   const { sql, values } = filterClause(filters);
   const { total } = await db.prepare(`SELECT COUNT(*) AS total FROM applications${sql}`).bind(...values).first();
-  const items = await all(db.prepare(`SELECT id, submitted_at, name, project, status, notified_at, resume_key FROM applications${sql} ORDER BY submitted_at DESC, id LIMIT ? OFFSET ?`).bind(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE));
+  const items = await all(db.prepare(`SELECT id, submitted_at, name, real_name, project, status, notified_at, resume_key FROM applications${sql} ORDER BY submitted_at DESC, id LIMIT ? OFFSET ?`).bind(...values, PAGE_SIZE, (page - 1) * PAGE_SIZE));
   const roles = await rolesFor(db, items.map((item) => item.id));
   return { total, items: items.map((item) => ({ ...item, roles: roles.get(item.id) })) };
 }
@@ -102,9 +102,10 @@ export async function correctField(db, application, column, value, now, userId) 
     .bind(value, value === submitted ? null : submitted, now.toISOString(), userId, application.id).run();
 }
 
-export const JOINED = ['joined_project', 'joined_role'];
-export async function setJoined(db, id, column, value) {
-  if (!JOINED.includes(column)) throw new Error('not_joined_column');
+// Columns only the admin maintains; no submitted value is kept for them. Empty clears the joined ones.
+export const ADMIN_OWNED = ['joined_project', 'joined_role', 'real_name'];
+export async function setAdminField(db, id, column, value) {
+  if (!ADMIN_OWNED.includes(column)) throw new Error('not_admin_column');
   await db.prepare(`UPDATE applications SET ${column} = ? WHERE id = ?`).bind(value || null, id).run();
 }
 
