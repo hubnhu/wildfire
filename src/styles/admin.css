@@ -35,6 +35,8 @@
 .admin-table tbody tr:last-child > * { border-bottom: 0; }
 .admin-table td.number, .admin-table th.number { text-align: right; font-variant-numeric: tabular-nums; }
 .admin-table a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 700; }
+.admin-list td { vertical-align: middle; }
+.admin-alias { font-size: 13px; color: var(--muted); }
 .admin-table .nowrap { white-space: nowrap; }
 .admin-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
 .admin-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }

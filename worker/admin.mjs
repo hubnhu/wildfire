@@ -1,6 +1,6 @@
 import { projects, roles, roleNames, site, statusOptions } from '../src/lib/content.mjs';
 import { currentSession, finishLogin, logout, startLogin } from './auth.mjs';
-import { STATUSES, PAGE_SIZE, addNote, deleteApplication, correctField, deleteNote, getApplication, listApplications, setJoined, setStatus, statsRows } from './db.mjs';
+import { STATUSES, PAGE_SIZE, addNote, deleteApplication, correctField, deleteNote, getApplication, listApplications, setAdminField, setStatus, statsRows } from './db.mjs';
 import { ApplicationError, validateProfile } from './validation.mjs';
 
 const FAILED = '操作没有成功，请稍后再试。';
@@ -116,7 +116,15 @@ async function api(request, env, session, path, dependencies) {
     if (body?.field === 'joinedProject' || body?.field === 'joinedRole') {
       const known = body.field === 'joinedProject' ? projects.some((project) => project.slug === value) : Object.hasOwn(roleNames, typeof value === 'string' ? value : '');
       if (value !== '' && !known) return fail(400, body.field === 'joinedProject' ? '请选择有效的项目。' : '请选择有效的岗位。');
-      await setJoined(env.DB, id, body.field === 'joinedProject' ? 'joined_project' : 'joined_role', value);
+      await setAdminField(env.DB, id, body.field === 'joinedProject' ? 'joined_project' : 'joined_role', value);
+      return json(200, { ok: true });
+    }
+    if (body?.field === 'realName') {
+      // Its own field with the rules of a name. It started as the submitted name and has no tie to it since.
+      let realName;
+      try { realName = validateProfile({ name: value, contact: application.contact, time: application.time, status: application.applicant_status }).name; }
+      catch (error) { if (error instanceof ApplicationError) return fail(400, error.message); throw error; }
+      await setAdminField(env.DB, id, 'real_name', realName);
       return json(200, { ok: true });
     }
     return fail(400, '这一项不能修改。');

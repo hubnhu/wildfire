@@ -170,7 +170,7 @@ test('a submitted application appears in the list and detail with the same field
   const admin = await signedIn(env);
   const { total, items } = await admin.get('/api/admin/applications');
   assert.equal(total, 1);
-  assert.deepEqual({ ...items[0], id: '', resume_key: '' }, { id: '', submitted_at: NOW.toISOString(), name: '<b>甲</b>', project: 'stadium', status: 'new', notified_at: NOW.toISOString(), resume_key: '', roles: ['design', 'dev'] });
+  assert.deepEqual({ ...items[0], id: '', resume_key: '' }, { id: '', submitted_at: NOW.toISOString(), name: '<b>甲</b>', real_name: '<b>甲</b>', project: 'stadium', status: 'new', notified_at: NOW.toISOString(), resume_key: '', roles: ['design', 'dev'] });
   const detail = await admin.get(`/api/admin/applications/${items[0].id}`);
   assert.deepEqual([detail.contact, detail.applicant_status, detail.time, detail.work, detail.terms_version, detail.resume_name, detail.resume_size], ['wechat-test', 'student', '每周十小时', '作品\r\n第二行', termsVersion, '测试 简历.pdf', 64]);
   const resume = await admin.send(`/api/admin/applications/${items[0].id}/resume`);
@@ -305,6 +305,28 @@ test('name, contact, status and weekly time are corrected one at a time; the sub
   assert.deepEqual([restored.name, restored.original_name, restored.original_contact], ['原名', null, 'old-wechat']);
 });
 
+test('the admin name starts as the submitted name; after that it and the applicant name change independently', async () => {
+  const env = environment();
+  await apply(env, { name: '甲称呼', contact: 'wechat-one' });
+  await apply(env, { name: '别人', contact: 'wechat-two' });
+  const admin = await signedIn(env);
+  const { id } = (await admin.get('/api/admin/applications?q=甲称呼')).items[0];
+  const save = (field, value) => admin.send(`/api/admin/applications/${id}/field`, { method: 'POST', body: { field, value } });
+  const names = async () => { const detail = await admin.get(`/api/admin/applications/${id}`); return [detail.real_name, detail.name]; };
+  const search = async (q) => (await admin.get(`/api/admin/applications?q=${encodeURIComponent(q)}`)).items.map((item) => [item.real_name, item.name]);
+  assert.deepEqual(await names(), ['甲称呼', '甲称呼']);
+  for (const invalid of ['', '   ', 'x'.repeat(101), '两\n行', 7]) assert.equal((await save('realName', invalid)).status, 400, String(invalid));
+  assert.equal((await save('realName', '  丙姓名  ')).status, 200);
+  assert.deepEqual(await names(), ['丙姓名', '甲称呼']);
+  assert.equal((await save('name', '乙称呼')).status, 200);
+  assert.deepEqual(await names(), ['丙姓名', '乙称呼']);
+  assert.equal((await save('realName', '丁姓名')).status, 200);
+  assert.deepEqual(await names(), ['丁姓名', '乙称呼']);
+  // Search and the list use the current values only; what was submitted or replaced is not found.
+  for (const q of ['丁姓名', '乙称呼']) assert.deepEqual(await search(q), [['丁姓名', '乙称呼']], q);
+  for (const q of ['甲称呼', '丙姓名']) assert.deepEqual(await search(q), [], q);
+});
+
 test('the project and role actually joined are recorded apart from what was applied for, and can be cleared', async () => {
   const env = environment();
   await apply(env, { project: 'any', roles: ['dev'] });
@@ -324,7 +346,7 @@ test('the project and role actually joined are recorded apart from what was appl
   assert.equal((await admin.get(`/api/admin/applications/${id}`)).joined_project, null);
 });
 
-test('the list finds applications by part of the current name or contact, treating % and _ literally', async () => {
+test('the list finds applications by part of a current name or the contact, treating % and _ literally', async () => {
   const env = environment();
   await apply(env, { name: '张三', contact: 'zhang_wechat' });
   await apply(env, { name: '李四', contact: 'li@example.invalid' });
@@ -340,6 +362,9 @@ test('the list finds applications by part of the current name or contact, treati
   assert.deepEqual(await found('zhang', '&status=contacted'), []);
   const { id } = (await admin.get('/api/admin/applications?q=李四')).items[0];
   await admin.send(`/api/admin/applications/${id}/field`, { method: 'POST', body: { field: 'name', value: '李思' } });
+  // The admin's own name for the applicant is a separate field and still reads 李四.
+  assert.deepEqual(await found('李四'), ['李思']);
+  await admin.send(`/api/admin/applications/${id}/field`, { method: 'POST', body: { field: 'realName', value: '李思' } });
   assert.deepEqual(await found('李四'), []);
   assert.deepEqual(await found('李思'), ['李思']);
 });
