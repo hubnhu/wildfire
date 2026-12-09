@@ -41,6 +41,36 @@ export function canApplyToProject(project) {
   return project.published && !isProjectFull(project);
 }
 
+const characters = (text) => Array.from(new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(text), ({ segment }) => segment);
+
+// Characters drawn at full width by the site's Chinese fonts: CJK scripts, full-width
+// punctuation, the Chinese quotes, dashes and middle dot, and emoji.
+const fullWidth = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u3000-\u303f\uff01-\uff60\uffe0-\uffe6\u00b7\u2014\u2018\u2019\u201c\u201d\u2026\p{Extended_Pictographic}]/u;
+
+// Full-width characters count 1.5 and all others 1; counted in halves to stay in integers.
+function projectNameLength(name) {
+  return characters(name).reduce((halves, character) => halves + (fullWidth.test(character) ? 3 : 2), 0) / 2;
+}
+
+export function validateProjectName(name) {
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new Error('项目名称不能为空');
+  }
+  const length = projectNameLength(name);
+  if (length > 14) {
+    throw new Error(`项目名称「${name}」计 ${length}，超过上限 14（中文、全角符号和 emoji 每个计 1.5，其他字符每个计 1）`);
+  }
+}
+
+export function validateProjectSummary(summary) {
+  if (typeof summary !== 'string' || !summary.trim()) {
+    throw new Error('项目简介不能为空');
+  }
+  if (characters(summary).length > 70) {
+    throw new Error('项目简介不得超过70个字符（包含中文、英文、空格和符号）');
+  }
+}
+
 export function validateParticipantCount(value) {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new Error('participantCount 必须为非负安全整数');

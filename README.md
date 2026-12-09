@@ -26,10 +26,9 @@
 
 - [代理规则](AGENTS.md)
 - [贡献、内容编辑与变量](CONTRIBUTING.md)
-- [产品规格](docs/SPEC.md)
 - [实现与技术理由](docs/ARCHITECTURE.md)
 - [发布操作](docs/DEPLOY.md)
-- [当前状态与验证](docs/PROJECT.md)
+- [产品边界、当前状态与验证](docs/PROJECT.md)
 
 ## 许可证
 

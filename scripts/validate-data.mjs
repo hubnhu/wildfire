@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { projects, initiators, terms, site, roles, roleNames, collaboration, validateRecruitmentData, validateParticipantCount } from '../src/lib/content.mjs';
+import { projects, initiators, terms, site, roles, roleNames, collaboration, validateRecruitmentData, validateParticipantCount, validateProjectName, validateProjectSummary } from '../src/lib/content.mjs';
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 for (const items of [projects, initiators]) {
@@ -19,6 +19,8 @@ assert(initiators.some((item) => item.slug === site.founder), '站点发起人�
 validateParticipantCount(site.participantCount);
 assert.equal(new Set(collaboration.map((item) => item.id)).size, collaboration.length, '协作条目 id 不得重复');
 for (const project of projects) {
+  validateProjectName(project.name);
+  validateProjectSummary(project.oneLiner);
   assert(['开发中', '已上线'].includes(project.status), '无效项目状态');
   assert(['暂无', '低', '中', '高', '未知'].includes(project.profitPotential), '无效盈利可能');
   assert(['cocreate', 'company'].includes(project.mode), '无效项目模式');

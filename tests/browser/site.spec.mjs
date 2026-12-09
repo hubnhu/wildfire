@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import projects from '../../src/data/projects.json' with { type: 'json' };
 import roles from '../../src/data/roles.json' with { type: 'json' };
 import site from '../../src/data/site.json' with { type: 'json' };
+import { checkProjectCardAlignment, projectHeadingLayout, FULL_DISPLAY_WIDTH } from '../helpers/project-card-layout.mjs';
 
 const routes = ['/', '/projects/stadium', '/initiators/ma', '/projects/point', '/projects/wildfire', '/projects/holdem-manager', '/projects/taste', '/initiators/bai', '/apply', '/terms'];
 const pdf = { name: 'resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF') };
@@ -15,9 +16,9 @@ async function fillForm(page) {
   await page.locator('[name=tos]').check();
 }
 
-test('page routes: mobile overflow, metadata, external requests, labels and keyboard focus', async ({ page }) => {
+test('page routes: mobile overflow, metadata, external requests, labels and keyboard focus', async ({ page, baseURL }) => {
   const remote = [];
-  page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4321')) remote.push(request.url()); });
+  page.on('request', (request) => { if (new URL(request.url()).origin !== new URL(baseURL).origin) remote.push(request.url()); });
   for (const route of routes) {
     const response = await page.goto(route);
     expect(response.status()).toBe(200);
@@ -124,7 +125,7 @@ test('homepage participant totals, icons and project cards follow data at narrow
   const published = projects.filter((project) => project.published);
   const expectedTotal = site.participantCount;
   const roleNames = Object.fromEntries(roles.map(({ id, name }) => [id, name]));
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, FULL_DISPLAY_WIDTH, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await expect(page.locator('.community-members')).toHaveCount(2);
@@ -143,10 +144,38 @@ test('homepage participant totals, icons and project cards follow data at narrow
       const full = project.roles.length > 0 && project.roles.every((position) => (position.filledCount ?? 0) >= (position.requiredCount ?? 4));
       await expect(card.locator('.status')).toHaveClass(full ? /status-full/ : /status-recruiting/);
       await expect(card.locator('.status')).toHaveText(`${project.status} · ${full ? '已满员' : '招募中'}`);
+      await expect(card.locator('.card-heading h3')).toHaveAttribute('title', project.name);
+      const heading = await projectHeadingLayout(card);
+      expect(heading, `${project.slug} heading at ${width}px`).toMatchObject({ statusBelowName: true, statusLeftAligned: true, singleLine: true, fitsCard: true });
+      if (width >= FULL_DISPLAY_WIDTH) expect(heading.nameFullyVisible, `${project.slug} name cut off at ${width}px`).toBe(true);
       await expect(card.locator('.recruitment-role')).toHaveText(project.roles.map((position) => `${roleNames[position.role]}（${position.filledCount ?? 0}/${position.requiredCount ?? 4}）`));
       expect(await card.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
+    await checkProjectCardAlignment(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test('project count has even spacing around the number; consent checkbox lines up with its first line of text', async ({ page }) => {
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const gaps = await page.locator('[data-count]').evaluate((count) => {
+      const before = document.createRange(); before.selectNodeContents(count.previousSibling ?? count.parentElement.firstChild);
+      const after = document.createRange(); after.setStart(count.nextSibling, 0); after.setEnd(count.nextSibling, 2);
+      const number = count.getBoundingClientRect();
+      return { left: number.left - before.getBoundingClientRect().right, right: after.getBoundingClientRect().left - number.right };
+    });
+    expect(Math.abs(gaps.left - gaps.right), `space before and after the project count at ${width}px: ${gaps.left} vs ${gaps.right}`).toBeLessThan(1);
+
+    await page.goto('/apply');
+    const consent = await page.locator('.consent').evaluate((label) => {
+      const box = label.querySelector('input').getBoundingClientRect();
+      const text = document.createRange(); text.selectNodeContents(label.querySelector('span').firstChild);
+      const line = text.getClientRects()[0];
+      return { box: box.top + box.height / 2, text: line.top + line.height / 2 };
+    });
+    expect(Math.abs(consent.box - consent.text), `consent checkbox center vs first text line at ${width}px: ${consent.box} vs ${consent.text}`).toBeLessThan(2);
   }
 });
 
