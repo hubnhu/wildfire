@@ -1,0 +1,35 @@
+---
+import '../styles/global.css';
+import '../styles/admin.css';
+const { title, page, nav = true } = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · 野火后台</title>
+    <meta name="description" content="野火管理后台" />
+    <meta name="robots" content="noindex, nofollow" />
+  </head>
+  <body data-page={page}>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="/admin" class="brand"><span class="brand-zh">野火</span><span class="brand-en">后台</span></a>
+        {nav && <nav aria-label="后台导航" class="nav">
+          <a href="/admin">申请</a>
+          <a href="/admin/stats">统计</a>
+          <span id="admin-email" class="muted admin-email"></span>
+          <button id="admin-logout" class="admin-plain" type="button">退出</button>
+        </nav>}
+      </div>
+    </header>
+    <main class="admin-main"><div class="container stack gap-28">
+      <div id="admin-error" class="form-error" role="alert" tabindex="-1" hidden></div>
+      <slot />
+    </div></main>
+  </body>
+</html>
+<script>
+  import '../scripts/admin';
+</script>

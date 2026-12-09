@@ -27,6 +27,27 @@
 
 Preview command 只上传版本。变量与密钥见 [CONTRIBUTING](../CONTRIBUTING.md#环境变量)。
 
+## 存储与管理后台
+
+正式站和测试站各用一个 D1 数据库和一个通用的 R2 存储桶（不同类型的文件用路径前缀区分，不另开桶），名称和数据库 ID 在 `wrangler.jsonc`。数据库 ID 不是凭据，可以提交；密钥只放运行时 Secret。免费额度按账号合计，两站共用。
+
+首次设置由维护者完成，R2 需先在 Cloudflare 后台开通并绑定支付方式：
+
+```sh
+node scripts/wrangler.mjs d1 create wildfire
+node scripts/wrangler.mjs d1 create wildfire-staging
+node scripts/wrangler.mjs r2 bucket create wildfire-files
+node scripts/wrangler.mjs r2 bucket create wildfire-staging-files
+```
+
+把两条 `d1 create` 输出的 `database_id` 分别填进 `wrangler.jsonc` 正式和 staging 的 `d1_databases`。
+
+- **建表：** 各部署命令在发布前先运行 `npm run migrate` 或 `npm run migrate:staging`，按顺序执行 `migrations/` 里尚未执行的文件，重复运行无副作用。构建 Token 须有 D1 编辑权限。表结构只增不改，保证新旧版本代码都能运行，回滚代码不回滚数据库。
+- **Google 登录：** 在 Google Cloud 新建项目，配置 OAuth 同意屏幕（保持测试状态，把负责人邮箱加为测试用户），创建“Web 应用”类型的 OAuth 客户端，已获授权的重定向 URI 填 `https://wildfire.hubn.com/admin/auth/callback` 和 `https://wildfire-staging.hubn.com/admin/auth/callback`。
+- **变量：** 在两个 Worker 的后台各设 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` 和 `ADMIN_EMAILS`，见 [环境变量](../CONTRIBUTING.md#环境变量)。workers.dev 等其他域名没有登记回调地址，无法登录。
+- **发布后检查：** 未登录访问 `/admin` 跳到登录页、`/api/admin/meta` 返回 401；名单内账号能登录，名单外账号被拒；用合成资料提交一份申请，后台出现该记录且简历可下载，再删除它。
+- **用量：** 在 Cloudflare 后台为 R2 和 D1 设用量提醒，作为应用内限额之外的第二道保险。
+
 ## 团队测试站
 
 `wildfire-staging` 服务 `wildfire-staging.hubn.com`，公开访问，无需登录。复用正式表单，关闭索引和备用网址；邮件标题加 `[测试]`，缺测试配置不回退正式发信。
@@ -70,4 +91,6 @@ node scripts/wrangler.mjs rollback --config wrangler.jsonc --env=
 - **构建失败**：查看安装、测试、Node、assets 路径和 strict 差异日志。旧网站可访问不代表新版本成功；从干净 Git 克隆复现，避免本机文件掩盖缺失。
 - **归档目录 ENOENT**：保留 `.gitkeep`，原因见 [CONTRIBUTING](../CONTRIBUTING.md#参与须知更新)。
 - **申请拒绝或发信失败**：核对关闭状态、须知日期、邮件绑定及供应商额度；API 受理不等于实际送达，不打印个人信息或供应商异常正文。
+- **后台无法登录**：核对三个后台变量、Google 客户端的重定向 URI 与访问域名完全一致、邮箱在名单内且已加为测试用户。
+- **申请全部失败且 D1 报错**：核对数据库 ID、建表是否执行，以及 D1 当日免费读写额度。
 - **权限不足**：由维护者检查构建 Token 或本地登录权限，不通过分享密钥解决。

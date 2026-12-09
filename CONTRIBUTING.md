@@ -63,7 +63,13 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 | `APPLY_TO_EMAIL` | 正式站单一收件邮箱；Runtime Secret |
 | `TERMS_VERSION` | 等于须知最后更新日期；Wrangler vars |
 | `RESUME_MAX_MB` | 与站点限制一致，5MiB；Wrangler vars |
+| `RESUME_STORAGE_MAX_MB` | 后台保存简历的总量上限，缺省 8192；测试站为 1024；Wrangler vars |
 | `ALLOW_DRAFT` | 1 允许开发占位；仅开发构建环境 |
+| `GOOGLE_CLIENT_ID` | 后台 Google 登录的 OAuth 客户端 ID；Runtime Secret |
+| `GOOGLE_CLIENT_SECRET` | 对应的客户端密钥；Runtime Secret |
+| `ADMIN_EMAILS` | 可登录后台的 Google 邮箱，英文逗号分隔；Runtime Secret。为空时后台无法登录 |
+
+后台的三个变量在正式和测试 Worker 各设一份。数据库绑定 `DB`（D1）和文件存储绑定 `FILES`（R2）在 `wrangler.jsonc`，表结构变更在 `migrations/` 新增编号文件，不改已发布的文件。
 
 仅测试 Worker：`STAGING_EMAIL_API_KEY` 用可复用的 Resend 发送密钥，设为 Runtime Secret；`STAGING_EMAIL_FROM` 用已验证域名的发件地址，`STAGING_APPLY_TO_EMAILS` 用英文逗号分隔 1–50 个测试邮箱，均可用后台运行时变量或 Secret。
 
