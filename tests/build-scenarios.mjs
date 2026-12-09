@@ -3,6 +3,7 @@ import { readFile, writeFile, rm, access } from 'node:fs/promises';
 import { spawnSync, spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
+import { checkProjectCardAlignment, projectHeadingLayout, FULL_DISPLAY_WIDTH } from './helpers/project-card-layout.mjs';
 
 const projectPath = 'src/data/projects.json';
 const initiatorPath = 'src/data/initiators.json';
@@ -26,6 +27,14 @@ const build = () => {
   if (result.status !== 0) throw new Error(result.stdout + result.stderr);
 };
 const read = (path) => readFile(`dist/${path}`, 'utf8');
+const checkParticipantTotals = async (page, expectedTotal = site.participantCount) => {
+  assert.equal(await page.locator('.community-members').count(), 2);
+  assert.equal(await page.locator('#top .community-members svg').count(), 1);
+  assert.equal(await page.locator('#projects .community-members svg').count(), 1);
+  assert.equal((await page.locator('#top .community-members').textContent()).trim(), `已有 ${expectedTotal} 人加入野火`);
+  assert.equal((await page.locator('#projects .community-members').textContent()).trim(), `已有 ${expectedTotal} 人参与`);
+  assert.equal(await page.locator('.project-card .project-members').count(), 0);
+};
 let server;
 let browser;
 try {
@@ -37,7 +46,7 @@ try {
   });
   const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   browser = await chromium.launch(existsSync(chrome) ? { executablePath: chrome } : {});
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+  const page = await browser.newPage({ baseURL: 'http://127.0.0.1:4322', viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
   const scenarios = [
     ['unpublished-fixture', [...projects, { ...projects[0], slug: 'unpublished-example', name: '未发布测试项目', published: false }], projects.length],
     ['hide-point', projects.map((project) => ({ ...project, published: project.slug === 'point' ? false : project.published })), projects.length - 1],
@@ -65,10 +74,88 @@ try {
     }
     for (const path of ['/', '/apply', '/initiators/bai']) {
       await page.goto(`http://127.0.0.1:4322${path}`);
+      if (path === '/') await checkParticipantTotals(page);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} overflows ${path}`);
     }
     console.log(`PASS ${label}: cards/count/options/initiator and 390px layout`);
   }
+
+  // Names at the 14-unit limit show in full from 360px. All-caps names may be cut depending on the
+  // system font, so they are only required to stay on one line inside the card.
+  for (const [label, name, fullFrom] of [
+    ['chinese', '野'.repeat(9), FULL_DISPLAY_WIDTH],
+    ['english', 'Holdem Manager', FULL_DISPLAY_WIDTH],
+    ['mixed', '「野火」！野Point', FULL_DISPLAY_WIDTH],
+    ['uppercase', 'HOLDEM MANAGER', Infinity],
+  ]) {
+    await writeFile(projectPath, JSON.stringify(projects.map((project, index) => index === 0 ? { ...project, name } : project))); build();
+    for (const width of [320, FULL_DISPLAY_WIDTH, 390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const card = page.locator(`[data-project="${projects[0].slug}"]`);
+      assert.equal(await card.locator('h3').textContent(), name);
+      assert.equal(await card.locator('h3').getAttribute('title'), name);
+      const heading = await projectHeadingLayout(card);
+      const at = `${label} name "${name}" at ${width}px`;
+      assert(heading.statusBelowName && heading.statusLeftAligned, `${at}: status is not below and left-aligned`);
+      assert(heading.singleLine && heading.fitsCard, `${at}: name wraps or overflows the card`);
+      if (width >= fullFrom) assert(heading.nameFullyVisible, `${at}: name is cut off`);
+      if (width === 320 && label === 'chinese') assert(!heading.nameFullyVisible, `${at}: expected an ellipsis below 360px`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (width === 390) await card.screenshot({ path: `artifacts/screenshots/project-heading-${label}-mobile.png` });
+    }
+  }
+  await writeFile(projectPath, originalProjects);
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('PASS project headings: names at the limit show in full from 360px, status sits below and left-aligned, all-caps names stay on one line');
+
+  // A long summary, every role with large counts, a long collaboration text and a card without details.
+  const alignmentProjects = projects.map((project, index) => ({
+    ...project,
+    oneLiner: index === 0 ? '野'.repeat(70) : index === 1 ? 'W'.repeat(70) : '短简介',
+    hasDetailPage: index !== 2,
+    collaboration: index === 0 ? '合成合作条件'.repeat(8) : project.collaboration,
+    roles: index === 0
+      ? roles.map(({ id }) => ({ role: id, description: '合成岗位说明', filledCount: 12, requiredCount: 40 }))
+      : project.roles.slice(0, 1),
+  }));
+  await writeFile(projectPath, JSON.stringify(alignmentProjects)); build();
+  for (const width of [320, FULL_DISPLAY_WIDTH, 390, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto('/');
+    const cards = await checkProjectCardAlignment(page);
+    const firstCard = page.locator(`[data-project="${projects[0].slug}"]`);
+    const first = cards.find((card) => card.slug === projects[0].slug);
+    assert.equal(await firstCard.locator('.project-summary').textContent(), '野'.repeat(70));
+    assert.deepEqual(first.roles.map((role) => role.text), roles.map(({ name }) => `${name}（12/40）`), `every role is listed at ${width}px`);
+    const summaryCut = await firstCard.locator('.project-summary').evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+    assert.equal(summaryCut, width < FULL_DISPLAY_WIDTH, `70-character summary ${summaryCut ? 'is cut' : 'is complete'} at ${width}px`);
+    assert.equal(await page.locator(`[data-project="${projects[2].slug}"] .project-details a`).count(), 0);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await firstCard.locator('.project-link').click();
+    assert.equal(await page.locator('.role-card').count(), roles.length, 'details retain every recruitment position');
+    await page.goto('/');
+    if (width !== 320) await page.locator('.project-scroller').screenshot({ path: `artifacts/screenshots/project-alignment-${width}.png` });
+  }
+  console.log('PASS card alignment: summaries up to five lines, every role shown and unsplit from 360px, shared separators and fact rows, missing detail links');
+
+  // Short summaries do not reserve five lines.
+  await writeFile(projectPath, JSON.stringify(projects.map((project) => ({ ...project, oneLiner: '短简介' })))); build();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  const shortCards = await checkProjectCardAlignment(page);
+  assert(shortCards.every((card) => card.summaryLines < 1.05), `one-line summaries take ${shortCards.map((card) => card.summaryLines.toFixed(2)).join(', ')} lines`);
+  await writeFile(projectPath, originalProjects);
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log('PASS short summaries: the summary row shrinks to the longest summary');
+
+  for (const participantCount of [0, 37]) {
+    await writeFile(sitePath, JSON.stringify({ ...site, participantCount })); build();
+    await page.goto('/');
+    await checkParticipantTotals(page, participantCount);
+  }
+  await writeFile(sitePath, originalSite);
+  console.log('PASS site participants: both totals follow site data, including zero, independently of projects and roles');
 
   // Fresh processes import the edited JSON graph, avoiding the local server's module cache.
   const checkApplication = (project, role, expected, projectName) => {
@@ -106,7 +193,7 @@ try {
   const home = await read('index.html');
   assert.equal((home.match(/class="project-card"/g) || []).length, projects.length + 1);
   assert(home.includes(`data-count>${projects.length + 1}</span>`));
-  assert(home.includes('测试开放项目') && home.includes('需要</dt><dd>测试岗位'));
+  assert(home.includes('测试开放项目') && home.includes('测试岗位（0/4）'));
   assert(home.includes('<h2>测试发起人</h2>'));
   const initiator = await read(`initiators/${newInitiator.slug}/index.html`);
   assert(initiator.includes('测试发起人') && initiator.includes('/projects/synthetic-project'));
@@ -129,6 +216,69 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `data-only addition overflows ${route}`);
   }
   console.log('PASS data-only addition: founder, role, project, pages, options and backend/email name');
+
+  // Build real pages from synthetic recruitment data, then exercise both JS and no-JS paths.
+  const jsPage = await browser.newPage({ baseURL: 'http://127.0.0.1:4322', viewport: { width: 390, height: 844 } });
+  newProject.roles[0].filledCount = 5;
+  newProject.roles[0].requiredCount = 4;
+  await writeFile(projectPath, JSON.stringify(data)); build();
+  await page.goto('/');
+  const recruitmentCard = page.locator('[data-project="synthetic-project"]');
+  assert.equal(await recruitmentCard.locator('.status').textContent(), '已上线 · 已满员');
+  assert.equal(await recruitmentCard.locator('.status').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(92, 95, 84)');
+  await checkParticipantTotals(page);
+  assert((await recruitmentCard.textContent()).includes('测试岗位（5/4）'));
+  await recruitmentCard.screenshot({ path: 'artifacts/screenshots/recruitment-full-example.png' });
+  for (const applicationPage of [page, jsPage]) {
+    await applicationPage.goto('/apply?project=synthetic-project');
+    const option = applicationPage.locator('option[value="synthetic-project"]');
+    assert.equal(await option.textContent(), '测试开放项目（已满员，无法申请）');
+    assert.equal(await option.isDisabled(), true);
+    assert.equal(await applicationPage.locator('#f-project').inputValue(), 'any');
+  }
+  await page.goto('/projects/synthetic-project');
+  assert.equal(await page.locator('.button-row a').getAttribute('href'), '/apply');
+  checkApplication(newProject.slug, newRole.id, 400, newProject.name);
+  let posts = 0;
+  await jsPage.route('**/api/apply', async (route) => { posts++; await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await jsPage.locator('#f-name').fill('合成测试');
+  await jsPage.locator('#f-contact').fill('synthetic@example.invalid');
+  await jsPage.locator('[name=status][value=student]').check();
+  await jsPage.locator('#f-time').fill('测试投入');
+  await jsPage.locator('#f-resume').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') });
+  await jsPage.locator('#f-tos').check();
+  await jsPage.locator('#f-project').evaluate((select) => { select.value = 'synthetic-project'; });
+  await jsPage.locator('[type=submit]').click();
+  assert.equal(await jsPage.locator('#form-error').textContent(), '这个项目已满员，请重新选择。');
+  assert.equal(posts, 0);
+  console.log('PASS full project: overfilled roles, unchanged site participants, gray label, disabled option, preselection and API rejection');
+
+  const allFull = data.map((project) => ({ ...project, roles: project.roles.map((role) => ({ ...role, filledCount: 4, requiredCount: 4 })) }));
+  await writeFile(projectPath, JSON.stringify(allFull)); build();
+  await page.goto('/');
+  await checkParticipantTotals(page);
+  assert.equal(await page.locator('.project-card .status-full').count(), allFull.length);
+  assert.deepEqual(await page.locator('.project-card .status').allTextContents(), allFull.map((project) => `${project.status} · 已满员`));
+  for (const link of await page.getByRole('link', { name: '申请加入', exact: true }).all()) assert.equal(await link.getAttribute('href'), '/apply');
+  await page.goto('/apply');
+  assert.equal(await page.locator('#f-project option:disabled').count(), allFull.length);
+  assert.equal(await page.locator('option[value=any]').isEnabled(), true);
+  checkApplication('any', newRole.id, 200, site.generalApplicationLabel);
+  console.log('PASS all full: global application links and general application remain available');
+
+  newProject.roles[0].filledCount = 3;
+  await writeFile(projectPath, JSON.stringify(data)); build();
+  await page.goto('/');
+  assert.equal(await recruitmentCard.locator('.status').textContent(), '已上线 · 招募中');
+  assert.equal(await recruitmentCard.locator('.status').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 106, 43)');
+  assert.equal(await recruitmentCard.locator('.status').evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+  await jsPage.goto('/apply?project=synthetic-project');
+  assert.equal(await jsPage.locator('#f-project').inputValue(), 'synthetic-project');
+  assert.equal(await jsPage.locator('option[value="synthetic-project"]').isEnabled(), true);
+  checkApplication(newProject.slug, newRole.id, 200, newProject.name);
+  await jsPage.close();
+  console.log('PASS reopened project: card, option, preselection and backend update together');
+
   newProject.published = false;
   await writeFile(projectPath, JSON.stringify(data)); build();
   assert(!(await read('apply/index.html')).includes('value="synthetic-project"'));
@@ -141,6 +291,8 @@ try {
 
   // Reject each invalid relationship before page generation.
   const invalidCases = [
+    ...['野'.repeat(71), 'W'.repeat(71), '中A1! '.repeat(14) + '!'].map((oneLiner) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, oneLiner } : project), '项目简介不得超过70个字符']),
+    ...['野'.repeat(10), 'W'.repeat(15), '野'.repeat(9) + 'A'].map((name) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, name } : project), '超过上限 14']),
     ...[{ label: ' ', url: 'https://example.invalid' }, { label: '博客', url: 'http://example.invalid' }, { label: '博客' }].map((link) => [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: [link] } : item), '发起人链接需要非空 label 和 https:// URL']),
     [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: {} } : item), '发起人 links 必须为数组'],
     [rolePath, [...roles, roles[0]], '岗位 id 不得重复'],
@@ -148,6 +300,9 @@ try {
     [projectPath, projects.map((item, i) => i === 0 ? { ...item, initiator: '' } : item), '已发布项目必须有发起人'],
     [projectPath, projects.map((item, i) => i === 0 ? { ...item, initiator: 'missing-founder' } : item), '发起人不存在'],
     [projectPath, projects.map((item) => item.hasDetailPage ? { ...item, roles: item.roles.map(({ role }) => ({ role })) } : item), '详情页岗位需要说明'],
+    ...[-1, 1.5, '21', null].map((participantCount) => [sitePath, { ...site, participantCount }, 'participantCount 必须为非负安全整数']),
+    [projectPath, projects.map((item, i) => i === 0 ? { ...item, roles: item.roles.map((role) => ({ ...role, filledCount: '4' })) } : item), 'filledCount 必须为非负安全整数'],
+    [projectPath, projects.map((item, i) => i === 0 ? { ...item, roles: item.roles.map((role) => ({ ...role, requiredCount: 1.5 })) } : item), 'requiredCount 必须为非负安全整数'],
     [sitePath, { ...site, founder: 'missing-founder' }, '站点发起人不存在'],
   ];
   const originals = new Map([[initiatorPath, originalInitiators], [projectPath, originalProjects], [rolePath, originalRoles], [sitePath, originalSite]]);

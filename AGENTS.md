@@ -1,6 +1,6 @@
 # 野火：项目协作规则
 
-先读本文件和 [PROJECT](docs/PROJECT.md)，再按任务读 [SPEC](docs/SPEC.md)、[ARCHITECTURE](docs/ARCHITECTURE.md) 和 [CONTRIBUTING](CONTRIBUTING.md)。规格第 10 节定义验收；页面、组件、数据和公共样式是内容来源。
+先读本文件和 [PROJECT](docs/PROJECT.md)，再按任务读 [ARCHITECTURE](docs/ARCHITECTURE.md) 和 [CONTRIBUTING](CONTRIBUTING.md)。没有单独的产品规格：产品边界在 PROJECT，行为以代码和测试为准；页面、组件、数据和公共样式是内容来源。
 
 ## 项目边界
 
