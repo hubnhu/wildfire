@@ -1,12 +1,18 @@
 # 野火 Wildfire
 
-[wildfire.hubn.com](https://wildfire.hubn.com) 的源码。野火是白老师个人发起的项目社区：介绍理念、展示项目、接收共创申请。Astro 静态页面与申请接口部署在同一个 Cloudflare Worker，申请通过邮件送达，没有数据库。
+[wildfire.hubn.com](https://wildfire.hubn.com) 的源码。野火是白老师个人发起的项目社区：介绍理念、展示项目、接收共创申请。Astro 静态页面与申请接口部署在同一个 Cloudflare Worker，申请保存在 D1 和 R2 并邮件通知负责人，负责人经 Google 登录管理后台。
 
 ## 本地运行
 
 使用 `.node-version` 指定的 Node.js，执行 `npm ci`，再执行 `npm run dev` 编辑页面。
 
 `npm run serve` 构建允许占位的开发版本并提供本地申请接口；`npm run worker:dev` 使用 Wrangler 和忽略的 `.dev.vars`。本地没有邮件配置时提交会失败，这是预期行为；开发不需要任何生产凭据。
+
+管理后台在 `npm run serve` 下可直接试用：数据只在内存里，先打开 `/__local/seed` 生成合成申请，再打开 `/__local/login` 登录。这两个入口只存在于本地服务。
+
+改后台代码时用 `npm run dev:admin`：页面和脚本热更新，Worker 代码改动后接口自动重启并重新生成合成申请（之后需再打开一次 `/__local/login`）。这个模式下后台页面不校验登录，接口照常校验；未登录跳转仍用 `npm run serve` 验证。
+
+要在本地试真实的 Google 登录，用 `npm run worker:dev`：在 `.dev.vars` 填 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` 和 `ADMIN_EMAILS`，给 OAuth 客户端登记重定向 URI `http://localhost:8787/admin/auth/callback`，首次先运行 `node scripts/wrangler.mjs d1 migrations apply DB --local --config wrangler.jsonc --env=` 建本地表，再访问 `http://localhost:8787/admin`（不要用 127.0.0.1）。
 
 ## 常用命令
 

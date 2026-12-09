@@ -1,0 +1,21 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="申请" page="list">
+  <h1 class="admin-title">申请</h1>
+  <form id="filters" class="admin-filters">
+    <div class="field"><label for="f-q">搜索姓名、称呼或联系方式</label><input class="field-control" id="f-q" name="q" type="search" maxlength="200" /></div>
+    <div class="field"><label for="f-project">项目</label><select class="field-control" id="f-project" name="project"><option value="">全部</option></select></div>
+    <div class="field"><label for="f-role">岗位</label><select class="field-control" id="f-role" name="role"><option value="">全部</option></select></div>
+    <div class="field"><label for="f-status">状态</label><select class="field-control" id="f-status" name="status"><option value="">全部</option></select></div>
+    <div class="admin-filter-actions"><button class="button admin-button" type="submit">筛选</button><a class="text-link" href="/admin">清除</a></div>
+  </form>
+  <p id="list-summary" class="muted small" aria-live="polite"></p>
+  <div class="admin-table-wrap">
+    <table class="admin-table admin-list">
+      <thead><tr><th>姓名</th><th>项目</th><th>岗位</th><th>状态</th><th>提交时间</th></tr></thead>
+      <tbody id="list-body"></tbody>
+    </table>
+  </div>
+  <div class="button-row"><button id="page-prev" class="button button-outline admin-button" type="button" hidden>上一页</button><button id="page-next" class="button button-outline admin-button" type="button" hidden>下一页</button></div>
+</AdminLayout>

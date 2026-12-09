@@ -4,14 +4,30 @@ export class ApplicationError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 
-const scalar = (form, name, maxLength, required = false) => {
-  const values = form.getAll(name);
-  if (values.length > 1 || values.some((value) => typeof value !== 'string')) throw new ApplicationError('请检查填写内容。');
-  const value = (values[0] || '').trim();
+const text = (raw, maxLength, required = false) => {
+  if (typeof raw !== 'string') throw new ApplicationError('请检查填写内容。');
+  const value = raw.trim();
   if (required && !value) throw new ApplicationError('请填写所有必填项。');
   if (value.length > maxLength || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) throw new ApplicationError('请检查填写内容。');
   return value;
 };
+
+const scalar = (form, name, maxLength, required = false) => {
+  const values = form.getAll(name);
+  if (values.length > 1) throw new ApplicationError('请检查填写内容。');
+  return text(values[0] ?? '', maxLength, required);
+};
+
+// The applicant details the admin may correct later; the application form and the admin share these rules.
+export function validateProfile(input) {
+  const name = text(input.name, 100, true);
+  const contact = text(input.contact, 200, true);
+  const time = text(input.time, 200, true);
+  if ([name, contact, time].some((value) => /[\r\n]/.test(value))) throw new ApplicationError('请检查填写内容。');
+  const status = text(input.status, 20, true);
+  if (!Object.hasOwn(statusOptions, status)) throw new ApplicationError('请选择你现在的状态。');
+  return { name, contact, time, status };
+}
 
 export async function validateResume(file, maxMb = site.resumeMaxMb) {
   if (!file || typeof file === 'string' || !file.name || file.size === 0) throw new ApplicationError('请选择简历文件。');
@@ -62,12 +78,8 @@ export async function validateResume(file, maxMb = site.resumeMaxMb) {
 }
 
 export async function validateApplication(form) {
-  const name = scalar(form, 'name', 100, true);
-  const contact = scalar(form, 'contact', 200, true);
-  const time = scalar(form, 'time', 200, true);
-  if ([name, contact, time].some((value) => /[\r\n]/.test(value))) throw new ApplicationError('请检查填写内容。');
-  const status = scalar(form, 'status', 20, true);
-  if (!Object.hasOwn(statusOptions, status)) throw new ApplicationError('请选择你现在的状态。');
+  const single = (name) => { const values = form.getAll(name); if (values.length > 1) throw new ApplicationError('请检查填写内容。'); return values[0] ?? ''; };
+  const { name, contact, time, status } = validateProfile({ name: single('name'), contact: single('contact'), time: single('time'), status: single('status') });
   const project = scalar(form, 'project', 100) || 'any';
   const selectedProject = applicationProjects().find((item) => item.slug === project);
   if (project !== 'any' && !selectedProject) throw new ApplicationError('这个项目暂未开放申请，请重新选择。');
@@ -79,7 +91,7 @@ export async function validateApplication(form) {
   const resume = resumes[0];
   await validateResume(resume);
   return {
-    name, contact, statusLabel: statusOptions[status], projectName: selectedProject?.name ?? site.generalApplicationLabel,
+    name, contact, status, project, roleIds: [...new Set(roles)], statusLabel: statusOptions[status], projectName: selectedProject?.name ?? site.generalApplicationLabel,
     roles: [...new Set(roles)].map((role) => roleNames[role]), resume, time,
     work: scalar(form, 'work', 5000), why: scalar(form, 'why', 5000),
     termsVersion: scalar(form, 'termsVersion', 100, true),

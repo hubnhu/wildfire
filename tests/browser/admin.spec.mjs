@@ -1,0 +1,170 @@
+import { test, expect } from '@playwright/test';
+
+test('admin pages need a session; listing, detail, changes, download, delete and statistics work at phone width', async ({ page }) => {
+  const remote = [];
+  page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4321')) remote.push(request.url()); });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+  for (const path of ['/admin', '/admin/application?id=x', '/admin/stats']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/admin\/login$/);
+  }
+  await expect(page.getByRole('link', { name: '使用 Google 登录' })).toHaveAttribute('href', '/admin/auth/google');
+  expect(await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
+  expect((await page.request.get('/api/admin/applications')).status()).toBe(401);
+  await page.goto('/admin/login?error=denied');
+  await expect(page.getByRole('alert')).toHaveText('这个账号没有访问权限。');
+
+  await page.goto('/__local/seed');
+  await page.goto('/__local/login');
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.locator('#list-summary')).toHaveText('共 3 条，第 1 / 1 页');
+  const rows = page.locator('#list-body tr');
+  await expect(rows).toHaveCount(3);
+  // Applicant text is shown literally, never interpreted as markup.
+  await expect(rows.nth(1).getByRole('link')).toHaveText('<b>合成申请人乙</b>');
+  // Whether the email went out is not a status; only the follow-up status is shown.
+  await expect(page.locator('#list-body')).not.toContainText('通知');
+  await expect(rows.nth(0)).toContainText('简历见邮件');
+  expect(await page.locator('#list-body b').count()).toBe(0);
+  expect(await fits()).toBe(true);
+
+  await page.getByLabel('搜索姓名、称呼或联系方式').fill('申请人丙');
+  await page.getByRole('button', { name: '筛选' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByLabel('搜索姓名、称呼或联系方式')).toHaveValue('申请人丙');
+  await page.getByRole('link', { name: '清除' }).click();
+  await expect(rows).toHaveCount(3);
+
+  await page.getByLabel('岗位').selectOption('product');
+  await page.getByRole('button', { name: '筛选' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByLabel('岗位')).toHaveValue('product');
+
+  await rows.first().getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('<b>合成申请人乙</b>');
+  await expect(page.locator('#detail')).toContainText('synthetic@example.invalid');
+  await expect(page.locator('#detail')).toContainText('合成作品说明');
+  await expect(page.locator('.admin-heading')).not.toContainText('通知');
+  expect(await fits()).toBe(true);
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: '复制联系方式' }).click();
+  await expect(page.getByRole('button', { name: '复制联系方式' })).toHaveText('已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('synthetic@example.invalid');
+  await page.getByRole('combobox', { name: '修改状态' }).selectOption('contacted');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.locator('#d-status')).toHaveText('已联系');
+  await expect(page.locator('#d-log li.admin-event')).toHaveCount(2);
+  await page.getByRole('textbox', { name: '添加备注' }).fill('已加微信，约周三聊');
+  await page.getByRole('button', { name: '添加备注' }).click();
+  await expect(page.locator('#d-log li.admin-note')).toHaveText(/已加微信，约周三聊/);
+  await page.reload();
+  await expect(page.locator('#d-status')).toHaveText('已联系');
+  await expect(page.locator('#d-log li.admin-note')).toHaveCount(1);
+
+  // A wrong note can be removed; the other one stays.
+  await page.getByRole('textbox', { name: '添加备注' }).fill('写错的备注');
+  await page.getByRole('button', { name: '添加备注' }).click();
+  await expect(page.locator('#d-log li.admin-note')).toHaveCount(2);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: '删除备注：写错的备注' }).click();
+  await expect(page.locator('#d-log li.admin-note')).toHaveCount(1);
+  await expect(page.locator('#d-log li.admin-note')).toHaveText(/已加微信，约周三聊/);
+
+  // Notes and status changes share one record, newest first. The page keeps three entries so it never grows;
+  // the whole record opens in a dialog.
+  for (const text of ['第二条', '第三条', '第四条']) {
+    await page.getByRole('textbox', { name: '添加备注' }).fill(text);
+    await page.getByRole('button', { name: '添加备注' }).click();
+    await expect(page.locator('#d-log li').filter({ hasText: text })).toHaveCount(1);
+  }
+  await expect(page.locator('#d-log li')).toHaveCount(3);
+  await expect(page.locator('#d-log li').first()).toContainText('第四条');
+  await expect(page.locator('#d-log')).not.toContainText('已加微信，约周三聊');
+  const record = page.getByRole('dialog', { name: '跟进记录' });
+  await expect(record).toBeHidden();
+  await page.getByRole('button', { name: '查看全部 6 条' }).click();
+  await expect(record.locator('li')).toHaveCount(6);
+  await expect(record.locator('li').first()).toContainText('第四条');
+  await expect(record.locator('li').last()).toContainText('提交申请');
+  await expect(record).toContainText('状态改为“已联系”');
+  expect(await fits()).toBe(true);
+  await record.getByRole('button', { name: '关闭' }).click();
+  await expect(record).toBeHidden();
+
+  // Each detail is corrected in place; the submitted value stays visible beside the latest one.
+  await page.getByRole('button', { name: '修改称呼' }).click();
+  await page.getByRole('textbox', { name: '称呼' }).fill('合成申请人乙（改）');
+  await page.getByRole('button', { name: '取消' }).click();
+  await expect(page.locator('#detail')).not.toContainText('合成申请人乙（改）');
+  await page.getByRole('button', { name: '修改称呼' }).click();
+  await page.getByRole('textbox', { name: '称呼' }).fill('合成申请人乙（改）');
+  await page.getByRole('button', { name: '保存' }).first().click();
+  // The corrected name shows without any "edited" marking, and the admin's name for the applicant does not follow it.
+  await expect(page.locator('#d-person')).toContainText('合成申请人乙（改）');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('<b>合成申请人乙</b>');
+  await expect(page.locator('#d-summary')).toContainText('称呼“合成申请人乙（改）”');
+  await expect(page.locator('#detail')).not.toContainText('已修改');
+  await expect(page.locator('#detail')).not.toContainText('提交时填写');
+  expect(await page.locator('#detail b').count()).toBe(0);
+  await expect(page.locator('#d-edited')).toContainText('资料最近修改');
+  await page.getByRole('button', { name: '修改现在的状态' }).click();
+  await page.getByRole('combobox', { name: '现在的状态' }).selectOption('switch');
+  await page.getByRole('button', { name: '保存' }).first().click();
+  await expect(page.locator('#detail')).toContainText('已经工作，想转行');
+  // The admin's name for the applicant is its own field: it kept the submitted name above, and changes on its own.
+  await page.getByRole('button', { name: '修改姓名' }).click();
+  await page.getByRole('textbox', { name: '姓名' }).fill('合成真名');
+  await page.getByRole('button', { name: '保存' }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('合成真名');
+  await expect(page.locator('#d-summary')).toContainText('称呼“合成申请人乙（改）”');
+  await page.goto('/admin');
+  await expect(rows.filter({ hasText: '合成真名' })).toContainText('称呼：合成申请人乙（改）');
+  // Only current values are shown or searched: the submitted name is gone from both.
+  await expect(page.locator('#list-body')).not.toContainText('<b>合成申请人乙</b>');
+  await page.getByLabel('搜索姓名、称呼或联系方式').fill('<b>');
+  await page.getByRole('button', { name: '筛选' }).click();
+  await expect(rows).toHaveCount(0);
+  await page.getByLabel('搜索姓名、称呼或联系方式').fill('真名');
+  await page.getByRole('button', { name: '筛选' }).click();
+  await expect(rows).toHaveCount(1);
+  await rows.first().getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('合成真名');
+
+  // What was applied for cannot be changed; where the applicant ended up is recorded separately.
+  await expect(page.getByRole('button', { name: '修改想加入的项目' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '修改做过的东西' })).toHaveCount(0);
+  await expect(page.locator('#detail')).not.toContainText('实际岗位');
+  await page.getByRole('combobox', { name: '修改状态' }).selectOption('joined');
+  await page.locator('#status-form button').click();
+  await expect(page.locator('#d-joined')).toContainText('未安排');
+  await page.getByRole('button', { name: '修改实际岗位' }).click();
+  await page.getByRole('combobox', { name: '实际岗位' }).selectOption('design');
+  await page.locator('#d-joined').getByRole('button', { name: '保存' }).click();
+  await expect(page.locator('#detail')).toContainText('设计');
+  expect(await fits()).toBe(true);
+
+  await expect(page.getByRole('link', { name: '查看简历' })).toHaveAttribute('href', /\/resume\?view=1$/);
+  await expect(page.getByRole('link', { name: '查看简历' })).toHaveAttribute('target', '_blank');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: '下载简历' }).click()]);
+  expect(download.suggestedFilename()).toBe('合成简历.pdf');
+
+  await page.goto('/admin/stats');
+  await expect(page.locator('#s-tiles')).toContainText('申请总数3');
+  await expect(page.locator('#s-reached tbody tr').first()).toHaveText(/已联系\s*1\s*33%/);
+  expect(await fits()).toBe(true);
+
+  await page.goto('/admin');
+  await rows.filter({ hasText: '合成申请人甲' }).getByRole('link').click();
+  await expect(page.locator('#d-others')).toContainText('此人还有 1 条申请');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: '删除这条申请' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(rows).toHaveCount(2);
+
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  expect((await page.request.get('/api/admin/meta')).status()).toBe(401);
+  expect(remote).toEqual([]);
+});
