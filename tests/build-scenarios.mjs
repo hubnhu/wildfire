@@ -3,7 +3,7 @@ import { readFile, writeFile, rm, access } from 'node:fs/promises';
 import { spawnSync, spawn } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { checkProjectCardAlignment } from './helpers/project-card-layout.mjs';
+import { checkProjectCardAlignment, projectHeadingLayout, FULL_DISPLAY_WIDTH } from './helpers/project-card-layout.mjs';
 
 const projectPath = 'src/data/projects.json';
 const initiatorPath = 'src/data/initiators.json';
@@ -80,58 +80,56 @@ try {
     console.log(`PASS ${label}: cards/count/options/initiator and 390px layout`);
   }
 
-  for (const [label, name] of [
-    ['chinese', '野'.repeat(18)],
-    ['english', 'W'.repeat(18)],
-    ['mixed', '中A1! '.repeat(3) + '火?🔥'],
+  // Names at the 14-unit limit show in full from 360px. All-caps names may be cut depending on the
+  // system font, so they are only required to stay on one line inside the card.
+  for (const [label, name, fullFrom] of [
+    ['chinese', '野'.repeat(9), FULL_DISPLAY_WIDTH],
+    ['english', 'Holdem Manager', FULL_DISPLAY_WIDTH],
+    ['mixed', '「野火」！野Point', FULL_DISPLAY_WIDTH],
+    ['uppercase', 'HOLDEM MANAGER', Infinity],
   ]) {
     await writeFile(projectPath, JSON.stringify(projects.map((project, index) => index === 0 ? { ...project, name } : project))); build();
-    for (const width of [320, 390, 1440]) {
+    for (const width of [320, FULL_DISPLAY_WIDTH, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       const card = page.locator(`[data-project="${projects[0].slug}"]`);
       assert.equal(await card.locator('h3').textContent(), name);
       assert.equal(await card.locator('h3').getAttribute('title'), name);
-      const layout = await card.locator('.card-heading').evaluate((element) => {
-        const title = element.querySelector('h3');
-        const titleRect = title.getBoundingClientRect();
-        const statusRect = element.querySelector('.status').getBoundingClientRect();
-        return {
-          below: statusRect.top >= titleRect.bottom,
-          aligned: Math.abs(statusRect.left - titleRect.left) < 1,
-          singleLine: titleRect.height <= parseFloat(getComputedStyle(title).lineHeight) + 1,
-          fitsCard: element.scrollWidth <= element.clientWidth,
-        };
-      });
-      assert(layout.below && layout.aligned && layout.singleLine && layout.fitsCard, `${label} project heading fails at ${width}px`);
+      const heading = await projectHeadingLayout(card);
+      const at = `${label} name "${name}" at ${width}px`;
+      assert(heading.statusBelowName && heading.statusLeftAligned, `${at}: status is not below and left-aligned`);
+      assert(heading.singleLine && heading.fitsCard, `${at}: name wraps or overflows the card`);
+      if (width >= fullFrom) assert(heading.nameFullyVisible, `${at}: name is cut off`);
+      if (width === 320 && label === 'chinese') assert(!heading.nameFullyVisible, `${at}: expected an ellipsis below 360px`);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (width === 390) await card.screenshot({ path: `artifacts/screenshots/project-heading-${label}-mobile.png` });
     }
   }
   await writeFile(projectPath, originalProjects);
   await page.setViewportSize({ width: 390, height: 844 });
-  console.log('PASS project headings: 18-character Chinese, English and mixed names stay on one line; status sits below and left-aligned');
+  console.log('PASS project headings: names at the limit show in full from 360px, status sits below and left-aligned, all-caps names stay on one line');
 
+  // A long summary, every role with large counts, a long collaboration text and a card without details.
   const alignmentProjects = projects.map((project, index) => ({
     ...project,
     oneLiner: index === 0 ? '野'.repeat(70) : index === 1 ? 'W'.repeat(70) : '短简介',
     hasDetailPage: index !== 2,
     collaboration: index === 0 ? '合成合作条件'.repeat(8) : project.collaboration,
     roles: index === 0
-      ? roles.map(({ id }) => ({ role: id, description: '合成岗位说明', filledCount: 1234, requiredCount: 5678 }))
+      ? roles.map(({ id }) => ({ role: id, description: '合成岗位说明', filledCount: 12, requiredCount: 40 }))
       : project.roles.slice(0, 1),
   }));
   await writeFile(projectPath, JSON.stringify(alignmentProjects)); build();
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, FULL_DISPLAY_WIDTH, 390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/');
-    await checkProjectCardAlignment(page);
+    const cards = await checkProjectCardAlignment(page);
     const firstCard = page.locator(`[data-project="${projects[0].slug}"]`);
+    const first = cards.find((card) => card.slug === projects[0].slug);
     assert.equal(await firstCard.locator('.project-summary').textContent(), '野'.repeat(70));
-    assert.equal(await firstCard.locator('.recruitment-role').count(), roles.length);
-    assert(await firstCard.locator('.recruitment-roles').evaluate((element) => element.scrollHeight > element.clientHeight), 'long recruitment should be clamped');
-    assert.equal(await firstCard.locator('.project-summary').evaluate((element) => getComputedStyle(element).webkitLineClamp), '5');
-    assert.equal(await firstCard.locator('.recruitment-roles').evaluate((element) => getComputedStyle(element).webkitLineClamp), '3');
+    assert.deepEqual(first.roles.map((role) => role.text), roles.map(({ name }) => `${name}（12/40）`), `every role is listed at ${width}px`);
+    const summaryCut = await firstCard.locator('.project-summary').evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+    assert.equal(summaryCut, width < FULL_DISPLAY_WIDTH, `70-character summary ${summaryCut ? 'is cut' : 'is complete'} at ${width}px`);
     assert.equal(await page.locator(`[data-project="${projects[2].slug}"] .project-details a`).count(), 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await firstCard.locator('.project-link').click();
@@ -139,9 +137,17 @@ try {
     await page.goto('/');
     if (width !== 320) await page.locator('.project-scroller').screenshot({ path: `artifacts/screenshots/project-alignment-${width}.png` });
   }
+  console.log('PASS card alignment: summaries up to five lines, every role shown and unsplit from 360px, shared separators and fact rows, missing detail links');
+
+  // Short summaries do not reserve five lines.
+  await writeFile(projectPath, JSON.stringify(projects.map((project) => ({ ...project, oneLiner: '短简介' })))); build();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('/');
+  const shortCards = await checkProjectCardAlignment(page);
+  assert(shortCards.every((card) => card.summaryLines < 1.05), `one-line summaries take ${shortCards.map((card) => card.summaryLines.toFixed(2)).join(', ')} lines`);
   await writeFile(projectPath, originalProjects);
   await page.setViewportSize({ width: 390, height: 844 });
-  console.log('PASS card alignment: five-line summaries, three-line recruitment, shared separators and fact rows, missing detail links and complete detail roles');
+  console.log('PASS short summaries: the summary row shrinks to the longest summary');
 
   for (const participantCount of [0, 37]) {
     await writeFile(sitePath, JSON.stringify({ ...site, participantCount })); build();
@@ -286,7 +292,7 @@ try {
   // Reject each invalid relationship before page generation.
   const invalidCases = [
     ...['野'.repeat(71), 'W'.repeat(71), '中A1! '.repeat(14) + '!'].map((oneLiner) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, oneLiner } : project), '项目简介不得超过70个字符']),
-    ...['野'.repeat(19), 'W'.repeat(19), '中A1! '.repeat(3) + '火?🔥!'].map((name) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, name } : project), '项目名称不得超过18个字符']),
+    ...['野'.repeat(10), 'W'.repeat(15), '野'.repeat(9) + 'A'].map((name) => [projectPath, projects.map((project, index) => index === 0 ? { ...project, name } : project), '超过上限 14']),
     ...[{ label: ' ', url: 'https://example.invalid' }, { label: '博客', url: 'http://example.invalid' }, { label: '博客' }].map((link) => [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: [link] } : item), '发起人链接需要非空 label 和 https:// URL']),
     [initiatorPath, initiators.map((item, i) => i === 0 ? { ...item, links: {} } : item), '发起人 links 必须为数组'],
     [rolePath, [...roles, roles[0]], '岗位 id 不得重复'],

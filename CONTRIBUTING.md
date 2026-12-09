@@ -26,7 +26,7 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 
 | 字段 | 说明 |
 | --- | --- |
-| `slug`、`name`、`oneLiner` | 路径、名称及卡片/详情简介 |
+| `slug`、`name`、`oneLiner` | 路径、名称及卡片/详情简介；名称中文、全角符号和 emoji 每个计 1.5，其他字符计 1，合计不超过 14；简介不超过 70 字；超限由数据检查阻止构建 |
 | `status` | 开发中、已上线 |
 | `profitPotential` | 暂无、低、中、高、未知 |
 | `roles` | 有序数组 `{ role: 岗位id, description?: 说明, filledCount?: 已到位人数, requiredCount?: 总需求人数 }`；岗位须存在，有详情页时每项说明必填 |
