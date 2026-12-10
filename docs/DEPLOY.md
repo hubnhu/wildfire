@@ -29,7 +29,7 @@ Preview command 只上传版本。变量与密钥见 [CONTRIBUTING](../CONTRIBUT
 
 ## 存储与管理后台
 
-正式站和测试站各用一个 D1 数据库和一个通用的 R2 存储桶（不同类型的文件用路径前缀区分，不另开桶），名称和数据库 ID 在 `wrangler.jsonc`。数据库 ID 不是凭据，可以提交；密钥只放运行时 Secret。免费额度按账号合计，两站共用。
+正式站和测试站各用一个 D1 数据库和一个通用的 R2 存储桶（不同类型的文件用路径前缀区分，不另开桶），存储桶名称和数据库 ID 在 `wrangler.jsonc`；数据库名为 `wildfire` 和 `wildfire-staging`，配置里只写 ID。数据库 ID 不是凭据，可以提交；密钥只放运行时 Secret。免费额度按账号合计，两站共用。
 
 首次设置由维护者完成，R2 需先在 Cloudflare 后台开通并绑定支付方式：
 
@@ -88,6 +88,7 @@ node scripts/wrangler.mjs rollback --config wrangler.jsonc --env=
 ## 常见故障
 
 - **没有新构建**：核对 main、仓库连接及 GitHub App 权限。构建历史在 Deployments 底部 View build history；Settings → Builds 是设置入口。
+- **正式站部署因 strict 中止**：在 Cloudflare 后台改过正式 Worker 之后，下一次部署会比对后台与 `wrangler.jsonc`，有任何差异（包括本地多写的字段、后台多出的变量）就中止，日志里列出差异。让两边一致后重试；确认差异无害、需要先发布时，由维护者手动执行一次 `npm run deploy`。正式站的密钥优先用 `wrangler secret put` 修改。
 - **构建失败**：查看安装、测试、Node、assets 路径和 strict 差异日志。旧网站可访问不代表新版本成功；从干净 Git 克隆复现，避免本机文件掩盖缺失。
 - **归档目录 ENOENT**：保留 `.gitkeep`，原因见 [CONTRIBUTING](../CONTRIBUTING.md#参与须知更新)。
 - **申请拒绝或发信失败**：核对关闭状态、须知日期、邮件绑定及供应商额度；API 受理不等于实际送达，不打印个人信息或供应商异常正文。
