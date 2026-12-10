@@ -81,39 +81,91 @@ async function startShell() {
   return meta;
 }
 
+// The list's search, filters and page, kept for this browser tab so the list comes back as it was left.
+const LIST_STATE = 'wildfire-admin-list';
+function rememberedList() { try { return sessionStorage.getItem(LIST_STATE) ?? ''; } catch { return ''; } }
+function rememberList(query: string) {
+  try { if (query) sessionStorage.setItem(LIST_STATE, query); else sessionStorage.removeItem(LIST_STATE); } catch { /* Private windows may refuse storage; the list still works. */ }
+}
+
 async function listPage() {
   const meta = await startShell();
   const label = labels(meta);
-  fillSelect($('#f-project'), meta.projects.map(({ slug, name }) => [slug, name]), params.get('project') || '');
-  fillSelect($('#f-role'), meta.roles.map(({ id, name }) => [id, name]), params.get('role') || '');
-  fillSelect($('#f-status'), Object.entries(meta.statuses), params.get('status') || '');
-  $<HTMLInputElement>('#f-q').value = params.get('q') || '';
-  const current = Math.max(1, Number.parseInt(params.get('page') || '1', 10) || 1);
-  const { total, items } = await call<{ total: number; items: Row[] }>(`/api/admin/applications?${params}`);
-  const pages = Math.max(1, Math.ceil(total / meta.pageSize));
-  $('#list-summary').textContent = total ? `共 ${total} 条，第 ${current} / ${pages} 页` : '没有符合条件的申请。';
-  const body = $('#list-body');
-  for (const item of items) {
-    const row = el('tr');
-    const name = el('td');
-    const link = el('a', item.real_name);
-    link.href = `/admin/application?id=${item.id}`;
-    name.append(link);
-    // The applicant's own name for themselves, when it differs from the admin's name for them.
-    if (item.real_name !== item.name) name.append(el('div', `称呼：${item.name}`, 'admin-alias'));
-    const status = el('td');
-    status.append(el('span', label.status(item.status), 'status'));
-    if (!item.resume_key) status.append(' ', el('span', '简历见邮件', 'status'));
-    row.append(name, el('td', label.project(item.project)), el('td', item.roles.map(label.role).join('、') || '未填写'), status, el('td', beijingTime(item.submitted_at), 'nowrap'));
-    body.append(row);
-  }
-  const go = (target: number) => { params.set('page', String(target)); location.search = params.toString(); };
+  // An address with its own filters wins; a bare /admin returns to what was last shown.
+  let state = new URLSearchParams(location.search.length > 1 ? location.search : rememberedList());
+  const filters = { project: $<HTMLSelectElement>('#f-project'), role: $<HTMLSelectElement>('#f-role'), status: $<HTMLSelectElement>('#f-status') };
+  const search = $<HTMLInputElement>('#f-q');
   const previous = $<HTMLButtonElement>('#page-prev');
   const next = $<HTMLButtonElement>('#page-next');
-  previous.hidden = current <= 1;
-  next.hidden = current >= pages;
-  previous.addEventListener('click', () => go(current - 1));
-  next.addEventListener('click', () => go(current + 1));
+  fillSelect(filters.project, meta.projects.map(({ slug, name }) => [slug, name]), state.get('project') || '');
+  fillSelect(filters.role, meta.roles.map(({ id, name }) => [id, name]), state.get('role') || '');
+  fillSelect(filters.status, Object.entries(meta.statuses), state.get('status') || '');
+  search.value = state.get('q') || '';
+
+  let latest = 0;
+  async function load() {
+    for (const key of [...state.keys()]) if (!state.get(key) || (key === 'page' && state.get(key) === '1')) state.delete(key);
+    const query = state.toString();
+    history.replaceState(null, '', query ? `?${query}` : location.pathname);
+    rememberList(query);
+    const request = ++latest;
+    const { total, items } = await call<{ total: number; items: Row[] }>(`/api/admin/applications?${query}`);
+    // A slower, older answer must not overwrite a newer one.
+    if (request !== latest) return;
+    const current = Math.max(1, Number.parseInt(state.get('page') || '1', 10) || 1);
+    const pages = Math.max(1, Math.ceil(total / meta.pageSize));
+    const term = state.get('q') || '';
+    const filtered = Object.keys(filters).some((key) => state.get(key));
+    const count = `共 ${total} 条，第 ${current} / ${pages} 页`;
+    $('#list-summary').textContent = term
+      ? (total ? `搜索“${term}”，${count}` : filtered ? `在当前筛选里没有找到“${term}”。` : `没有找到“${term}”。`)
+      : (total ? count : '没有符合条件的申请。');
+    // The box always shows the search whose results are on screen, and is empty when there is none.
+    search.value = term;
+    $('#search-end').hidden = !term;
+    // Nothing found inside the filters: one step to look for the same words everywhere.
+    $('#search-all').hidden = !(term && filtered && !total);
+    $('#f-clear').hidden = !(term || filtered);
+    previous.hidden = current <= 1;
+    next.hidden = current >= pages;
+    $('#list-body').replaceChildren(...items.map((item) => {
+      const row = el('tr');
+      const name = el('td');
+      const link = el('a', item.real_name);
+      link.href = `/admin/application?id=${item.id}`;
+      name.append(link);
+      // The applicant's own name for themselves, when it differs from the admin's name for them.
+      if (item.real_name !== item.name) name.append(el('div', `称呼：${item.name}`, 'admin-alias'));
+      const status = el('td');
+      status.append(el('span', label.status(item.status), 'status'));
+      if (!item.resume_key) status.append(' ', el('span', '简历见邮件', 'status'));
+      row.append(name, el('td', label.project(item.project)), el('td', item.roles.map(label.role).join('、') || '未填写'), status, el('td', beijingTime(item.submitted_at), 'nowrap'));
+      return row;
+    }));
+  }
+  const show = (changes: Record<string, string>) => {
+    for (const [key, value] of Object.entries(changes)) state.set(key, value);
+    load().catch((error: Error) => showError(error.message));
+  };
+  // Choosing a filter starts over from that filter: a search on screen ends, it is not narrowed further.
+  for (const [key, select] of Object.entries(filters)) select.addEventListener('change', () => show({ [key]: select.value, q: '', page: '' }));
+  $('#search-end').addEventListener('click', () => show({ q: '', page: '' }));
+  $('#search-all').addEventListener('click', () => {
+    for (const select of Object.values(filters)) select.value = '';
+    show({ project: '', role: '', status: '', page: '' });
+  });
+  $('#search').addEventListener('submit', (event) => { event.preventDefault(); show({ q: search.value.trim(), page: '' }); });
+  // Emptying the box, by hand or with the field's own clear control, ends the search without another click.
+  search.addEventListener('input', () => { if (!search.value.trim() && state.get('q')) show({ q: '', page: '' }); });
+  $('#f-clear').addEventListener('click', () => {
+    state = new URLSearchParams();
+    for (const select of Object.values(filters)) select.value = '';
+    show({});
+  });
+  const page = () => Math.max(1, Number.parseInt(state.get('page') || '1', 10) || 1);
+  previous.addEventListener('click', () => show({ page: String(page() - 1) }));
+  next.addEventListener('click', () => show({ page: String(page() + 1) }));
+  await load();
 }
 
 function logItem(time: string, text: string, className: string) {

@@ -359,7 +359,10 @@ test('the list finds applications by part of a current name or the contact, trea
   assert.deepEqual(await found('%'), ['100%努力']);
   assert.deepEqual(await found('没有这个人'), []);
   assert.deepEqual(await found('  '), ['100%努力', '张三', '李四']);
+  // A search looks inside the filters that come with it, not past them.
+  assert.deepEqual(await found('zhang', '&status=new'), ['100%努力', '张三']);
   assert.deepEqual(await found('zhang', '&status=contacted'), []);
+  assert.deepEqual(await found('zhang', '&status=new&role=design'), []);
   const { id } = (await admin.get('/api/admin/applications?q=李四')).items[0];
   await admin.send(`/api/admin/applications/${id}/field`, { method: 'POST', body: { field: 'name', value: '李思' } });
   // The admin's own name for the applicant is a separate field and still reads 李四.

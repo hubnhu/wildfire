@@ -29,17 +29,65 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   expect(await page.locator('#list-body b').count()).toBe(0);
   expect(await fits()).toBe(true);
 
-  await page.getByLabel('搜索姓名、称呼或联系方式').fill('申请人丙');
-  await page.getByRole('button', { name: '筛选' }).click();
+  const search = page.getByLabel('搜索姓名、称呼或联系方式');
+  const clear = page.getByRole('button', { name: '清除', exact: true });
+  const endSearch = page.getByRole('button', { name: '结束搜索' });
+  const summary = page.locator('#list-summary');
+  await expect(clear).toBeHidden();
+  await expect(endSearch).toBeHidden();
+  await search.fill('申请人丙');
+  await search.press('Enter');
   await expect(rows).toHaveCount(1);
-  await expect(page.getByLabel('搜索姓名、称呼或联系方式')).toHaveValue('申请人丙');
-  await page.getByRole('link', { name: '清除' }).click();
+  await expect(summary).toHaveText('搜索“申请人丙”，共 1 条，第 1 / 1 页');
+  await endSearch.click();
   await expect(rows).toHaveCount(3);
+  await expect(search).toHaveValue('');
+  await expect(summary).toHaveText('共 3 条，第 1 / 1 页');
+  await expect(clear).toBeHidden();
 
+  // A dropdown applies as soon as it is chosen, without a button and without reloading the page.
+  await page.evaluate(() => { window.__sameDocument = true; });
   await page.getByLabel('岗位').selectOption('product');
-  await page.getByRole('button', { name: '筛选' }).click();
   await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('合成申请人乙');
+  await expect(page).toHaveURL(/\?role=product$/);
+  expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
+  await expect(clear).toBeVisible();
+
+  // A search looks inside the chosen filters, so every row still matches the dropdowns.
+  await search.fill('申请人');
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(summary).toHaveText('搜索“申请人”，共 1 条，第 1 / 1 页');
+  await expect(rows.first()).toContainText('合成申请人乙');
+  await expect(search).toHaveValue('申请人');
+  // Nothing found inside the filters offers the same words across every application.
+  await search.fill('申请人丙');
+  await search.press('Enter');
+  await expect(rows).toHaveCount(0);
+  await expect(summary).toHaveText('在当前筛选里没有找到“申请人丙”。');
+  await page.getByRole('button', { name: '在全部申请中搜索' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('合成申请人丙');
+  await expect(page.getByLabel('岗位')).toHaveValue('');
+  await expect(search).toHaveValue('申请人丙');
+  // Choosing a filter ends the search and shows everything under that filter.
+  await page.getByLabel('岗位').selectOption('product');
+  await expect(search).toHaveValue('');
+  await expect(summary).toHaveText('共 1 条，第 1 / 1 页');
+  await expect(rows.first()).toContainText('合成申请人乙');
+  await expect(endSearch).toBeHidden();
+  expect(await fits()).toBe(true);
+
+  // The list comes back as it was left: from the detail page, and from the navigation.
+  await rows.first().getByRole('link').click();
+  await page.getByRole('link', { name: '← 返回列表' }).click();
+  await expect(page).toHaveURL(/\/admin\?role=product$/);
   await expect(page.getByLabel('岗位')).toHaveValue('product');
+  await expect(rows).toHaveCount(1);
+  await page.goto('/admin/stats');
+  await page.getByRole('link', { name: '申请', exact: true }).click();
+  await expect(page.getByLabel('岗位')).toHaveValue('product');
+  await expect(rows).toHaveCount(1);
 
   await rows.first().getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('<b>合成申请人乙</b>');
@@ -124,10 +172,11 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   // Only current values are shown or searched: the submitted name is gone from both.
   await expect(page.locator('#list-body')).not.toContainText('<b>合成申请人乙</b>');
   await page.getByLabel('搜索姓名、称呼或联系方式').fill('<b>');
-  await page.getByRole('button', { name: '筛选' }).click();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
   await expect(rows).toHaveCount(0);
+  await expect(page.locator('#list-summary')).toHaveText('在当前筛选里没有找到“<b>”。');
   await page.getByLabel('搜索姓名、称呼或联系方式').fill('真名');
-  await page.getByRole('button', { name: '筛选' }).click();
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
   await expect(rows).toHaveCount(1);
   await rows.first().getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('合成真名');
@@ -155,7 +204,13 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   await expect(page.locator('#s-reached tbody tr').first()).toHaveText(/已联系\s*1\s*33%/);
   expect(await fits()).toBe(true);
 
+  // The remembered search is still in force until it is cleared.
   await page.goto('/admin');
+  await expect(page.getByLabel('搜索姓名、称呼或联系方式')).toHaveValue('真名');
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('button', { name: '清除', exact: true }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(page).toHaveURL(/\/admin$/);
   await rows.filter({ hasText: '合成申请人甲' }).getByRole('link').click();
   await expect(page.locator('#d-others')).toContainText('此人还有 1 条申请');
   page.once('dialog', (dialog) => dialog.accept());

@@ -2,15 +2,20 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 <AdminLayout title="申请" page="list">
-  <h1 class="admin-title">申请</h1>
-  <form id="filters" class="admin-filters">
-    <div class="field"><label for="f-q">搜索姓名、称呼或联系方式</label><input class="field-control" id="f-q" name="q" type="search" maxlength="200" /></div>
-    <div class="field"><label for="f-project">项目</label><select class="field-control" id="f-project" name="project"><option value="">全部</option></select></div>
-    <div class="field"><label for="f-role">岗位</label><select class="field-control" id="f-role" name="role"><option value="">全部</option></select></div>
-    <div class="field"><label for="f-status">状态</label><select class="field-control" id="f-status" name="status"><option value="">全部</option></select></div>
-    <div class="admin-filter-actions"><button class="button admin-button" type="submit">筛选</button><a class="text-link" href="/admin">清除</a></div>
-  </form>
-  <p id="list-summary" class="muted small" aria-live="polite"></p>
+  <div class="admin-list-head">
+    <h1 class="admin-title">申请</h1>
+    <form id="search" class="admin-search" role="search">
+      <input class="field-control" id="f-q" name="q" type="search" maxlength="200" aria-label="搜索姓名、称呼或联系方式" placeholder="姓名、称呼或联系方式" />
+      <button class="button admin-button" type="submit">搜索</button>
+    </form>
+  </div>
+  <div class="admin-list-filters">
+    <div class="field"><label for="f-project">项目</label><select class="field-control" id="f-project"><option value="">全部</option></select></div>
+    <div class="field"><label for="f-role">岗位</label><select class="field-control" id="f-role"><option value="">全部</option></select></div>
+    <div class="field"><label for="f-status">状态</label><select class="field-control" id="f-status"><option value="">全部</option></select></div>
+    <button id="f-clear" class="admin-plain" type="button" hidden>清除</button>
+  </div>
+  <div class="admin-list-summary"><p id="list-summary" class="muted small" aria-live="polite"></p><button id="search-end" class="admin-plain" type="button" hidden>结束搜索</button><button id="search-all" class="admin-plain" type="button" hidden>在全部申请中搜索</button></div>
   <div class="admin-table-wrap">
     <table class="admin-table admin-list">
       <thead><tr><th>姓名</th><th>项目</th><th>岗位</th><th>状态</th><th>提交时间</th></tr></thead>
