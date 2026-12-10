@@ -17,8 +17,10 @@
     "not_found_handling": "404-page",
     "html_handling": "drop-trailing-slash"
   },
+  // Only fields Cloudflare stores: database_name and migrations_dir (default "migrations") would show up as a
+  // difference from the deployed Worker and make the strict production deploy stop after any dashboard edit.
   "d1_databases": [
-    { "binding": "DB", "database_name": "wildfire", "database_id": "106786e9-2bcf-4eec-b2b4-cc868d6114e9", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_id": "106786e9-2bcf-4eec-b2b4-cc868d6114e9" }
   ],
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "wildfire-files" }
@@ -56,7 +58,7 @@
         "html_handling": "drop-trailing-slash"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "wildfire-staging", "database_id": "0f3c0956-70e3-4339-a893-82151b70ea9e", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_id": "0f3c0956-70e3-4339-a893-82151b70ea9e" }
       ],
       "r2_buckets": [
         { "binding": "FILES", "bucket_name": "wildfire-staging-files" }
