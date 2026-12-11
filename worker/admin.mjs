@@ -4,8 +4,9 @@ import { STATUSES, PAGE_SIZE, addNote, deleteApplication, correctField, deleteNo
 import { ApplicationError, validateProfile } from './validation.mjs';
 
 const FAILED = '操作没有成功，请稍后再试。';
-const NO_STORE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
-const json = (status, body) => Response.json(body, { status, headers: NO_STORE });
+// Admin addresses carry record ids, so no admin response lets the browser pass its address on as a referrer.
+const PRIVATE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+const json = (status, body) => Response.json(body, { status, headers: PRIVATE });
 const fail = (status, message) => json(status, { ok: false, message });
 const redirect = (location) => new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } });
 // Request field name → [validateProfile key, database column].
@@ -69,7 +70,11 @@ async function api(request, env, session, path, dependencies) {
   const url = new URL(request.url);
   const { method } = request;
   const now = dependencies.now ?? new Date();
-  if (path === '/api/admin/logout' && method === 'POST') return logout(request, env, session);
+  if (path === '/api/admin/logout' && method === 'POST') {
+    const response = await logout(request, env, session);
+    response.headers.set('Referrer-Policy', PRIVATE['Referrer-Policy']);
+    return response;
+  }
   if (path === '/api/admin/meta' && method === 'GET') {
     return json(200, {
       email: session.email, statuses: STATUSES, applicantStatuses: statusOptions, pageSize: PAGE_SIZE,
@@ -147,7 +152,7 @@ async function api(request, env, session, path, dependencies) {
     if (!object) return fail(404, '后台没有保存这份简历，请在申请邮件的附件中查看。');
     const extension = application.resume_name.split('.').pop().toLowerCase();
     return new Response(object.body, { headers: {
-      ...NO_STORE, 'Content-Type': resumeTypes[extension] || 'application/octet-stream',
+      ...PRIVATE, 'Content-Type': resumeTypes[extension] || 'application/octet-stream',
       // Only a PDF may open in the browser; Word files are always downloaded.
       'Content-Disposition': `${extension === 'pdf' && url.searchParams.has('view') ? 'inline' : 'attachment'}; filename="resume.${extension}"; filename*=UTF-8''${encodeURIComponent(application.resume_name)}`,
     } });
@@ -160,6 +165,7 @@ async function page(request, env) {
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'no-store');
   headers.set('X-Robots-Tag', 'noindex');
+  headers.set('Referrer-Policy', PRIVATE['Referrer-Policy']);
   return new Response(response.body, { status: response.status, headers });
 }
 
@@ -174,7 +180,7 @@ export async function handleAdmin(request, env, dependencies = {}) {
   catch {
     // The session lives in the database; without it nobody can be let in, and a redirect to the login page would loop.
     if (path.startsWith('/api/')) return fail(500, FAILED);
-    return new Response('后台暂时无法使用，请稍后再试。', { status: 503, headers: { ...NO_STORE, 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response('后台暂时无法使用，请稍后再试。', { status: 503, headers: { ...PRIVATE, 'Content-Type': 'text/plain; charset=utf-8' } });
   }
   if (path.startsWith('/api/')) {
     if (!session) return fail(401, '请先登录。');

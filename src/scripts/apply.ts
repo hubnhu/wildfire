@@ -9,6 +9,13 @@ if (form) {
   // Custom validation ensures Chinese feedback regardless of the browser locale.
   form.noValidate = true;
   let pending = false;
+  // Analytics carry the form and the chosen project only, never anything the applicant typed.
+  const track = (event: string, applyProject: string) => {
+    const analyticsWindow = window as Window & { dataLayer?: unknown[] };
+    analyticsWindow.dataLayer ??= [];
+    analyticsWindow.dataLayer.push({ event, form_id: 'application-form', apply_project: applyProject });
+  };
+  let started = false;
   const showError = (message: string, field?: HTMLElement) => {
     error.textContent = message;
     error.hidden = false;
@@ -18,6 +25,15 @@ if (form) {
   form.addEventListener('input', (event) => {
     (event.target as HTMLElement).removeAttribute('aria-invalid');
   });
+  // The first real entry starts an application, once per page; the hidden trap field is not an entry.
+  const begin = (event: Event) => {
+    if (started || (event.target as HTMLInputElement).name === 'website') return;
+    started = true;
+    track('apply_start', project.value);
+  };
+  form.addEventListener('input', begin);
+  // Some browsers report a choice or a chosen file only as a change.
+  form.addEventListener('change', begin);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (pending) return;
@@ -40,8 +56,11 @@ if (form) {
     submit.disabled = true;
     form.setAttribute('aria-busy', 'true');
     try {
+      const body = new FormData(form);
+      // The project as sent, not as the select reads once the answer is back.
+      const submittedProject = String(body.get('project'));
       const response = await fetch(form.action, {
-        method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(45000),
+        method: 'POST', body, headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(45000),
       });
       const result = await response.json();
       if (!response.ok || result.ok !== true) {
@@ -56,9 +75,7 @@ if (form) {
       const sent = document.querySelector<HTMLElement>('[data-state="sent"]')!;
       sent.hidden = false;
       sent.focus();
-      const analyticsWindow = window as Window & { dataLayer?: unknown[] };
-      analyticsWindow.dataLayer ??= [];
-      analyticsWindow.dataLayer.push({ event: 'apply_success', apply_project: project.value });
+      track('apply_success', submittedProject);
       form.reset();
     } catch {
       showError('提交没有成功，请稍后再试。');

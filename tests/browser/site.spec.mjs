@@ -7,6 +7,9 @@ import { checkProjectCardAlignment, projectHeadingLayout, FULL_DISPLAY_WIDTH } f
 
 const routes = ['/', '/projects/stadium', '/initiators/ma', '/projects/point', '/projects/wildfire', '/projects/holdem-manager', '/projects/taste', '/initiators/bai', '/apply', '/terms'];
 const pdf = { name: 'resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF') };
+const started = (project = 'any') => ({ event: 'apply_start', form_id: 'application-form', apply_project: project });
+const succeeded = (project = 'any') => ({ event: 'apply_success', form_id: 'application-form', apply_project: project });
+
 async function fillForm(page) {
   await page.getByLabel('怎么称呼你').fill('浏览器测试');
   await page.getByLabel('联系方式', { exact: true }).fill('test@example.invalid');
@@ -185,6 +188,14 @@ test('Chinese client validation prevents missing, wrong files, oversized files a
   await page.goto('/apply');
   await page.getByRole('button', { name: '提交申请' }).click();
   await expect(page.locator('#form-error')).toContainText('请填写');
+  // Looking, submitting empty, moving between fields and the hidden trap field are not a start.
+  await page.getByLabel('怎么称呼你').focus();
+  await page.getByLabel('联系方式', { exact: true }).focus();
+  await page.locator('#f-website').evaluate((field) => { field.value = 'bot'; field.dispatchEvent(new Event('input', { bubbles: true })); field.value = ''; });
+  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
+  // The first character typed is the start, before the field is left.
+  await page.getByLabel('怎么称呼你').pressSequentially('合');
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
   await fillForm(page);
   await page.getByLabel('简历', { exact: true }).setInputFiles({ name: 'resume.txt', mimeType: 'text/plain', buffer: Buffer.from('not a resume') });
   await page.getByRole('button', { name: '提交申请' }).click();
@@ -197,7 +208,8 @@ test('Chinese client validation prevents missing, wrong files, oversized files a
   await page.getByRole('button', { name: '提交申请' }).click();
   await expect(page.locator('#form-error')).toContainText('同意');
   expect(posts).toEqual([]);
-  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
+  // Filling every field and failing validation four times is still one start, and no success.
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
 });
 
 test('pending prevents duplicate posts; success and failure display correctly and preserve input', async ({ page }) => {
@@ -218,17 +230,18 @@ test('pending prevents duplicate posts; success and failure display correctly an
   await expect(page.locator('#f-name')).toHaveValue('浏览器测试');
   expect(await page.locator('#f-resume').evaluate((element) => element.files.length)).toBe(1);
   await expect(page.locator('[data-state=sent]')).toBeHidden();
-  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
   await page.unroute('**/api/apply');
   await page.route('**/api/apply', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
   await page.getByRole('button', { name: '提交申请' }).click();
   await expect(page.getByRole('heading', { name: '收到了' })).toBeVisible();
   await expect(page.locator('[data-state=sent]')).toContainText('你的申请已经收到。我们会尽快查看，并通过你留下的联系方式与你联系。');
   await expect(page.locator('[data-state=form]')).toBeHidden();
-  expect(await page.evaluate(() => window.dataLayer)).toEqual([{ event: 'apply_success', apply_project: 'any' }]);
+  // The retry after a failure adds the success and no second start.
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started(), succeeded()]);
 });
 
-test('successful project submission preserves dataLayer and adds only the project event before reset', async ({ page }) => {
+test('successful project submission preserves dataLayer and adds only the start and the success for that project', async ({ page }) => {
   await page.goto('/apply?project=point');
   await page.evaluate(() => { window.dataLayer = [{ event: 'existing_event' }]; });
   await fillForm(page);
@@ -236,9 +249,32 @@ test('successful project submission preserves dataLayer and adds only the projec
   await page.getByRole('button', { name: '提交申请' }).click();
   await expect(page.getByRole('heading', { name: '收到了' })).toBeVisible();
   expect(await page.evaluate(() => window.dataLayer)).toEqual([
-    { event: 'existing_event' }, { event: 'apply_success', apply_project: 'point' },
+    { event: 'existing_event' }, started('point'), succeeded('point'),
   ]);
   await expect(page.locator('#f-project')).toHaveValue('any');
+});
+
+test('the success event names the project that was sent, even if the choice changes while waiting', async ({ page }) => {
+  await page.goto('/apply?project=point');
+  // A project chosen by the link is not an entry; a choice reported only as a change is.
+  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
+  await page.locator('[name=status]').first().evaluate((field) => { field.checked = true; field.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started('point')]);
+  await fillForm(page);
+  let release;
+  let sent;
+  await page.route('**/api/apply', async (route) => {
+    sent = route.request().postData();
+    await new Promise((resolve) => { release = resolve; });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+  });
+  await page.getByRole('button', { name: '提交申请' }).click();
+  await expect(page.getByRole('button', { name: '提交申请' })).toBeDisabled();
+  await page.locator('#f-project').selectOption('any');
+  release();
+  await expect(page.getByRole('heading', { name: '收到了' })).toBeVisible();
+  expect(sent).toMatch(/name="project"\r\n\r\npoint\r\n/);
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started('point'), succeeded('point')]);
 });
 
 test('actual local backend fails safely without email configuration', async ({ page }) => {
@@ -248,7 +284,7 @@ test('actual local backend fails safely without email configuration', async ({ p
   await expect(page.locator('#form-error')).toHaveText('提交没有成功，请稍后再试。');
   await expect(page.locator('#f-name')).toHaveValue('浏览器测试');
   await expect(page.locator('[data-state=sent]')).toBeHidden();
-  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
 });
 
 test('project arrows and mouse dragging work without activating the dragged link', async ({ page }) => {
@@ -271,8 +307,8 @@ test('updated terms require fresh consent without losing the application', async
   await fillForm(page);
   await page.route('**/api/apply', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, message: '参与须知已更新，请重新阅读并勾选同意后再提交。', termsVersion: '2026-10-14' }) }));
   await page.getByRole('button', { name: '提交申请' }).click();
-  expect(await page.evaluate(() => window.dataLayer ?? [])).toEqual([]);
   await expect(page.locator('[name=tos]')).not.toBeChecked();
+  expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
   await expect(page.locator('[name=termsVersion]')).toHaveValue('2026-10-14');
   await expect(page.locator('#f-name')).toHaveValue('浏览器测试');
 });
