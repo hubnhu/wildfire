@@ -89,10 +89,18 @@ function rememberList(query: string) {
 }
 
 async function listPage() {
+  // Taken over before anything is awaited: the form must never submit on its own.
+  $('#search').addEventListener('submit', (event) => event.preventDefault());
+  // An address with its own filters wins; a bare /admin returns to what was last shown.
+  const opened = location.search.length > 1 ? location.search.slice(1) : rememberedList();
+  // An address from before search words were kept out of it is cleaned at once, whatever happens next.
+  if (new URLSearchParams(location.search).has('q')) {
+    rememberList(opened);
+    history.replaceState(null, '', location.pathname);
+  }
   const meta = await startShell();
   const label = labels(meta);
-  // An address with its own filters wins; a bare /admin returns to what was last shown.
-  let state = new URLSearchParams(location.search.length > 1 ? location.search : rememberedList());
+  let state = new URLSearchParams(opened);
   const filters = { project: $<HTMLSelectElement>('#f-project'), role: $<HTMLSelectElement>('#f-role'), status: $<HTMLSelectElement>('#f-status') };
   const search = $<HTMLInputElement>('#f-q');
   const previous = $<HTMLButtonElement>('#page-prev');
@@ -106,7 +114,9 @@ async function listPage() {
   async function load() {
     for (const key of [...state.keys()]) if (!state.get(key) || (key === 'page' && state.get(key) === '1')) state.delete(key);
     const query = state.toString();
-    history.replaceState(null, '', query ? `?${query}` : location.pathname);
+    // Search words can be a name or a contact detail and never enter the address: while a search is on,
+    // the address stays bare and this tab's storage alone holds the list's state.
+    history.replaceState(null, '', query && !state.get('q') ? `?${query}` : location.pathname);
     rememberList(query);
     const request = ++latest;
     const { total, items } = await call<{ total: number; items: Row[] }>(`/api/admin/applications?${query}`);
@@ -154,7 +164,7 @@ async function listPage() {
     for (const select of Object.values(filters)) select.value = '';
     show({ project: '', role: '', status: '', page: '' });
   });
-  $('#search').addEventListener('submit', (event) => { event.preventDefault(); show({ q: search.value.trim(), page: '' }); });
+  $('#search').addEventListener('submit', () => show({ q: search.value.trim(), page: '' }));
   // Emptying the box, by hand or with the field's own clear control, ends the search without another click.
   search.addEventListener('input', () => { if (!search.value.trim() && state.get('q')) show({ q: '', page: '' }); });
   $('#f-clear').addEventListener('click', () => {

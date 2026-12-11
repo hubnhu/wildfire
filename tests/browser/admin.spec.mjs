@@ -11,6 +11,8 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   }
   await expect(page.getByRole('link', { name: '使用 Google 登录' })).toHaveAttribute('href', '/admin/auth/google');
   expect(await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
+  // The site's analytics tag, added outside this repository, is switched off on every admin page.
+  expect(await page.evaluate(() => window['ga-disable-G-CJ0C1V3HQC'])).toBe(true);
   expect((await page.request.get('/api/admin/applications')).status()).toBe(401);
   await page.goto('/admin/login?error=denied');
   await expect(page.getByRole('alert')).toHaveText('这个账号没有访问权限。');
@@ -33,12 +35,22 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   const clear = page.getByRole('button', { name: '清除', exact: true });
   const endSearch = page.getByRole('button', { name: '结束搜索' });
   const summary = page.locator('#list-summary');
+  // Holds the page's first request until answer() is called; asked resolves once the page has made it.
+  const holdFirstAnswer = async () => {
+    let asked;
+    let release;
+    const made = new Promise((resolve) => { asked = resolve; });
+    await page.route('**/api/admin/meta', async (route) => { asked(); await new Promise((resolve) => { release = resolve; }); await route.continue(); }, { times: 1 });
+    return { asked: made, answer: () => release() };
+  };
   await expect(clear).toBeHidden();
   await expect(endSearch).toBeHidden();
   await search.fill('申请人丙');
   await search.press('Enter');
   await expect(rows).toHaveCount(1);
   await expect(summary).toHaveText('搜索“申请人丙”，共 1 条，第 1 / 1 页');
+  // Search words never enter the address.
+  await expect(page).toHaveURL(/\/admin$/);
   await endSearch.click();
   await expect(rows).toHaveCount(3);
   await expect(search).toHaveValue('');
@@ -60,6 +72,17 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   await expect(summary).toHaveText('搜索“申请人”，共 1 条，第 1 / 1 页');
   await expect(rows.first()).toContainText('合成申请人乙');
   await expect(search).toHaveValue('申请人');
+  // While a search is on the address is bare, and a reload still brings back the search and its filters.
+  await expect(page).toHaveURL(/\/admin$/);
+  await page.reload();
+  await expect(search).toHaveValue('申请人');
+  await expect(page.getByLabel('岗位')).toHaveValue('product');
+  await expect(summary).toHaveText('搜索“申请人”，共 1 条，第 1 / 1 页');
+  await expect(page).toHaveURL(/\/admin$/);
+  // Ending the search puts the filters that are still on back into the address.
+  await endSearch.click();
+  await expect(page).toHaveURL(/\/admin\?role=product$/);
+  await expect(rows).toHaveCount(1);
   // Nothing found inside the filters offers the same words across every application.
   await search.fill('申请人丙');
   await search.press('Enter');
@@ -208,6 +231,12 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   await page.goto('/admin');
   await expect(page.getByLabel('搜索姓名、称呼或联系方式')).toHaveValue('真名');
   await expect(rows).toHaveCount(1);
+  // An address that names its own filters wins over what this tab remembers.
+  await page.goto('/admin?status=new');
+  await expect(page.getByLabel('状态')).toHaveValue('new');
+  await expect(search).toHaveValue('');
+  await expect(rows).toHaveCount(2);
+  await expect(page).toHaveURL(/\/admin\?status=new$/);
   await page.getByRole('button', { name: '清除', exact: true }).click();
   await expect(rows).toHaveCount(3);
   await expect(page).toHaveURL(/\/admin$/);
@@ -217,6 +246,40 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   await page.getByRole('button', { name: '删除这条申请' }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(rows).toHaveCount(2);
+
+  // Enter pressed while the page is still waiting for its first answer does not submit the form on its own.
+  let held = await holdFirstAnswer();
+  await page.goto('/admin');
+  await held.asked;
+  // Listening on the window sees the event after the form has handled it.
+  await page.evaluate(() => { addEventListener('submit', (event) => { window.__submitPrevented = event.defaultPrevented; }); });
+  await search.press('Enter');
+  expect(await page.evaluate(() => window.__submitPrevented)).toBe(true);
+  await held.answer();
+  await expect(rows).toHaveCount(2);
+  // Before the page's script has run, or if it never loads, pressing Enter still keeps the words out of the address.
+  await page.route('**/*.js', (route) => route.abort());
+  await page.goto('/admin');
+  await search.fill('申请人丙');
+  await search.press('Enter');
+  // The browser submits the form itself, and nothing typed goes with it.
+  await expect(page).toHaveURL(/\/admin\?$/);
+  await page.unroute('**/*.js');
+  // An address from before this rule, with the words in it, is cleaned before the first answer and searched once.
+  const lists = [];
+  page.on('request', (request) => { if (request.url().includes('/api/admin/applications?')) lists.push(new URL(request.url()).search); });
+  held = await holdFirstAnswer();
+  await page.goto(`/admin?status=new&q=${encodeURIComponent('申请人丙')}`);
+  await held.asked;
+  await expect(page).toHaveURL(/\/admin$/);
+  await held.answer();
+  await expect(summary).toHaveText('搜索“申请人丙”，共 1 条，第 1 / 1 页');
+  await expect(page.getByLabel('状态')).toHaveValue('new');
+  expect(lists).toEqual([`?status=new&q=${encodeURIComponent('申请人丙')}`]);
+  await expect(page).toHaveURL(/\/admin$/);
+  await endSearch.click();
+  await expect(page).toHaveURL(/\/admin\?status=new$/);
+  await expect(rows).toHaveCount(1);
 
   await page.getByRole('button', { name: '退出' }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
