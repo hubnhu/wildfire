@@ -11,6 +11,8 @@ const { title, page, nav = true } = Astro.props;
     <title>{title} · 野火后台</title>
     <meta name="description" content="野火管理后台" />
     <meta name="robots" content="noindex, nofollow" />
+    <!-- The site's analytics tag is added outside this repository; this keeps it silent here even if its own rules change. -->
+    <script is:inline>window['ga-disable-G-CJ0C1V3HQC'] = true;</script>
   </head>
   <body data-page={page}>
     <header class="site-header">

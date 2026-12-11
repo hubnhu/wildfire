@@ -115,19 +115,27 @@ test('without a session no admin page or API returns data, on any hostname', asy
   const loginPage = await worker.fetch(new Request(`${ORIGIN}/admin/login`), env);
   assert.equal(await loginPage.text(), 'admin page');
   assert.equal(loginPage.headers.get('Cache-Control'), 'no-store');
+  assert.equal(loginPage.headers.get('Referrer-Policy'), 'no-referrer');
 });
 
 test('sessions end on logout, on expiry and when the email leaves the list', async () => {
   const env = environment();
   const admin = await signedIn(env);
   assert.equal((await admin.get('/api/admin/meta')).email, OWNER);
-  assert.equal((await admin.send('/admin')).status, 200);
+  const listPage = await admin.send('/admin');
+  assert.equal(listPage.status, 200);
+  // An admin address names a record; it is never passed on as the referrer of the next page.
+  assert.equal(listPage.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal((await admin.send('/api/admin/meta')).headers.get('Referrer-Policy'), 'no-referrer');
   assert.equal((await admin.send('/admin/login')).headers.get('Location'), '/admin');
   assert.equal((await admin.send('/api/admin/meta', { now: new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000) })).status, 401);
   env.ADMIN_EMAILS = 'second@example.invalid';
   assert.equal((await admin.send('/api/admin/meta')).status, 401);
   env.ADMIN_EMAILS = OWNER;
-  assert.equal((await admin.send('/api/admin/logout', { method: 'POST' })).status, 204);
+  const loggedOut = await admin.send('/api/admin/logout', { method: 'POST' });
+  assert.equal(loggedOut.status, 204);
+  assert.equal(loggedOut.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.match(loggedOut.headers.get('Set-Cookie'), /Max-Age=0/);
   assert.equal((await admin.send('/api/admin/meta')).status, 401);
 });
 
@@ -195,6 +203,8 @@ test('a stored PDF resume can be opened in the browser; a Word resume can only b
   assert.equal(viewed.headers.get('Content-Disposition'), `inline; filename="resume.pdf"; filename*=UTF-8''${encodeURIComponent('测试 简历.pdf')}`);
   assert.equal(viewed.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.equal(viewed.headers.get('Cache-Control'), 'no-store');
+  // A link inside an applicant's PDF must not learn the address it was opened from.
+  assert.equal(viewed.headers.get('Referrer-Policy'), 'no-referrer');
   assert.deepEqual(Buffer.from(await viewed.arrayBuffer()), pdfBytes());
   // Only PDF is shown in place: the browser never renders an uploaded Word file from this origin.
   const wordViewed = await admin.send(path('Word', '?view=1'));
