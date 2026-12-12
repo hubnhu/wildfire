@@ -5,7 +5,7 @@ import roles from '../../src/data/roles.json' with { type: 'json' };
 import site from '../../src/data/site.json' with { type: 'json' };
 import { checkProjectCardAlignment, projectHeadingLayout, FULL_DISPLAY_WIDTH } from '../helpers/project-card-layout.mjs';
 
-const routes = ['/', '/projects/stadium', '/initiators/ma', '/projects/point', '/projects/wildfire', '/projects/holdem-manager', '/projects/taste', '/initiators/bai', '/apply', '/terms'];
+const routes = ['/', '/projects/stadium', '/initiators/ma', '/projects/point', '/projects/wildfire', '/projects/holdem-manager', '/projects/taste', '/initiators/bai', '/apply', '/submit', '/terms'];
 const pdf = { name: 'resume.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF') };
 const started = (project = 'any') => ({ event: 'apply_start', form_id: 'application-form', apply_project: project });
 const succeeded = (project = 'any') => ({ event: 'apply_success', form_id: 'application-form', apply_project: project });
@@ -206,7 +206,7 @@ test('Chinese client validation prevents missing, wrong files, oversized files a
   await page.getByLabel('简历', { exact: true }).setInputFiles(pdf);
   await page.locator('[name=tos]').uncheck();
   await page.getByRole('button', { name: '提交申请' }).click();
-  await expect(page.locator('#form-error')).toContainText('同意');
+  await expect(page.locator('#form-error')).toHaveText('请阅读并同意参与须知。');
   expect(posts).toEqual([]);
   // Filling every field and failing validation four times is still one start, and no success.
   expect(await page.evaluate(() => window.dataLayer)).toEqual([started()]);
@@ -340,6 +340,8 @@ test('capture desktop and mobile screenshots for visual inspection', async ({ pa
   await page.locator('#projects').screenshot({ path: 'artifacts/screenshots/recruitment-desktop.png' });
   await page.goto('/projects/wildfire');
   await page.screenshot({ path: 'artifacts/screenshots/wildfire-desktop.png', fullPage: true });
+  await page.goto('/submit');
+  await page.screenshot({ path: 'artifacts/screenshots/submit-desktop.png', fullPage: true });
 });
 
 test('visible text contrast and link/button hit targets meet the specification', async ({ page }) => {

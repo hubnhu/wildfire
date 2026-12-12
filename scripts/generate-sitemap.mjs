@@ -7,6 +7,7 @@ export async function generateSitemap(targetDir = 'dist') {
   const urls = [
     `${base}/`,
     `${base}/apply`,
+    `${base}/submit`,
     `${base}/terms`,
   ];
 
