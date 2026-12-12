@@ -1,0 +1,36 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { site, termsLabel, supportOptions, submissionFileMaxMb } from '../lib/content.mjs';
+---
+<Layout title="提交项目 · 野火 Wildfire" description="向野火提交项目。带着一个想法来，或者带着正在推进的项目来，说说你想做什么、希望获得什么支持。">
+  <section class="narrow-page"><div class="container form-width stack gap-36">
+    <div class="stack gap-14">
+      <div class="eyebrow">提交</div><h1 class="page-title">向野火提交项目</h1>
+      <p class="body-large secondary">你可以带着一个想法来，也可以带着正在推进的项目来。</p>
+      <div class="submit-paths">
+        <div class="submit-path stack gap-8"><strong class="body-large">有想法，但暂时还带不起来？</strong><p class="secondary">在野火，你的项目有机会获得负责人的支持，一起把想法往前推进。</p></div>
+        <div class="submit-path stack gap-8"><strong class="body-large">已经能够自己带项目？</strong><p class="secondary">这里也可以帮你连接感兴趣的同学，找到一起行动的伙伴。</p></div>
+      </div>
+      <p class="body-large secondary">说说你想做什么、为什么觉得它值得做，以及你希望参与其中的哪些部分。如果已经有一些尝试或成果，也欢迎把现成的材料分享给我们。</p>
+    </div>
+    <form id="submission-form" class="application-form stack" method="post" action="/api/submit" enctype="multipart/form-data" data-file-max={submissionFileMaxMb}>
+      <div class="honeypot" aria-hidden="true"><label for="s-website">Website</label><input id="s-website" name="website" type="text" tabindex="-1" autocomplete="off" /></div>
+      <input type="hidden" name="termsVersion" value={termsLabel} />
+      <input type="hidden" name="requestId" value="" />
+      <div class="field" data-field="name"><label for="s-name">你的名字<span class="required-mark" aria-hidden="true">*</span></label><input class="field-control" id="s-name" name="name" type="text" required autocomplete="name" maxlength="100" placeholder="怎么称呼？" aria-describedby="s-name-error" /><p class="field-error" id="s-name-error" role="alert" hidden></p></div>
+      <div class="field" data-field="email"><label for="s-email">联系邮箱<span class="required-mark" aria-hidden="true">*</span></label><input class="field-control" id="s-email" name="email" type="email" required autocomplete="email" maxlength="200" placeholder="请填写用于后续沟通的邮箱" aria-describedby="s-email-error" /><p class="field-error" id="s-email-error" role="alert" hidden></p></div>
+      <div class="field" data-field="projectName"><label for="s-project">项目名称<span class="required-mark" aria-hidden="true">*</span></label><input class="field-control" id="s-project" name="projectName" type="text" required maxlength="100" placeholder="暂时没有正式名称，可以填写一个便于理解的暂定名称" aria-describedby="s-project-error" /><p class="field-error" id="s-project-error" role="alert" hidden></p></div>
+      <fieldset data-field="support" aria-describedby="s-support-help s-support-error"><legend>希望获得的支持<span class="required-mark" aria-hidden="true">*</span></legend><div id="s-support-help" class="small muted">请选择目前更接近你情况的一项</div><div class="choices choices-stacked">{Object.entries(supportOptions).map(([value, label]) => <label class="choice"><input type="radio" name="support" value={value} required />{label}</label>)}</div><p class="field-error" id="s-support-error" role="alert" hidden></p></fieldset>
+      <div class="field" data-field="summary"><label for="s-summary">项目简介<span class="required-mark" aria-hidden="true">*</span></label><div id="s-summary-help" class="small muted">简单说说你想做什么，你认为最值得关注的地方，已有思路或进展也可以一起介绍。</div><textarea class="field-control" id="s-summary" name="summary" rows="5" required maxlength="5000" aria-describedby="s-summary-help s-summary-error"></textarea><p class="field-error" id="s-summary-error" role="alert" hidden></p></div>
+      <div class="field" data-field="file"><label for="s-file">补充材料（选填）</label><div id="s-file-help" class="small muted">如有现成的介绍、图片、原型或演示等，可以上传文件或提供链接，帮助我们进一步评估项目。</div><div id="s-file-limit" class="small muted">支持 PDF、PPT、PPTX、DOC、DOCX 格式；最多上传 1 个文件；单个文件不超过 {submissionFileMaxMb}MB。</div><input class="field-control" id="s-file" name="file" type="file" accept=".pdf,.ppt,.pptx,.doc,.docx" aria-describedby="s-file-help s-file-limit s-file-error" /><button type="button" class="text-button" data-remove-file hidden>移除已选文件</button><p class="field-error" id="s-file-error" role="alert" hidden></p></div>
+      <div class="field"><label for="s-links" class="visually-hidden">补充材料链接（选填）</label><textarea class="field-control" id="s-links" name="links" rows="3" maxlength="2000" placeholder="请填写材料链接，每行一个链接，以 https:// 开头"></textarea></div>
+      <div class="stack gap-8" data-field="tos"><label class="consent"><input id="s-tos" type="checkbox" name="tos" value="yes" required aria-describedby="s-tos-error" /><span>我已阅读并同意<a href="/terms" target="_blank" rel="noopener noreferrer">参与须知</a>。</span></label><p class="field-error" id="s-tos-error" role="alert" hidden></p></div>
+      <button class="button form-submit" type="submit" data-busy-label="提交中…">提交项目</button>
+    </form>
+  </div></section>
+  <dialog class="result-dialog" data-result="sent" aria-labelledby="sent-title"><div class="stack gap-20"><h2 id="sent-title">项目提交成功</h2><p class="body-large secondary">{site.submissionSuccess}</p><a class="button" href="/">返回首页</a></div></dialog>
+  <dialog class="result-dialog" data-result="failed" aria-labelledby="failed-title"><div class="stack gap-20"><h2 id="failed-title">项目提交失败</h2><p class="body-large secondary">本次提交未成功，已保留你填写的内容及所选文件。可返回表单重新提交。</p><form method="dialog"><button class="button">重新提交</button></form></div></dialog>
+</Layout>
+<script>
+  import '../scripts/submit';
+</script>

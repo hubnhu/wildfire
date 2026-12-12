@@ -4,7 +4,7 @@ import { site, termsLabel, statusOptions, roles, applicationProjectOptions, isPr
 ---
 <Layout title="申请加入 · 野火 Wildfire" description="申请加入野火。面向在校大学生和想转行、想积攒经验的人。说说你是谁，想做什么岗位，能做什么。">
   <section class="narrow-page"><div class="container form-width stack gap-36">
-    <div class="stack gap-14"><div class="eyebrow">申请</div><h1 class="page-title">申请加入野火</h1><p class="body-large secondary">几分钟能填完。</p></div>
+    <div class="stack gap-14"><div class="eyebrow">申请</div><h1 class="page-title">申请加入野火</h1><p class="body-large secondary">几分钟能填完。</p><p class="body-large">想带着自己的项目来野火？<a class="text-link entry-link" href="/submit" data-submit-entry="apply">去提交项目</a></p></div>
     <div data-state="sent" hidden tabindex="-1" role="status"><div class="form-message stack gap-12"><h2 class="success-heading">收到了</h2><p class="body-large secondary">{site.applicationSuccess}</p><a class="text-link" href="/">回到首页</a></div></div>
     <div data-state="form">
       <form id="application-form" class="application-form stack" method="post" action="/api/apply" enctype="multipart/form-data" data-resume-max={site.resumeMaxMb}>
@@ -28,4 +28,5 @@ import { site, termsLabel, statusOptions, roles, applicationProjectOptions, isPr
 </Layout>
 <script>
   import '../scripts/apply';
+  import '../scripts/submit-entry';
 </script>

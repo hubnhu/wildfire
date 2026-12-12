@@ -60,7 +60,7 @@ PR 里写清涉及的页面和预期结果；负责人审批合入 staging 后�
 | `EMAIL_PROVIDER` | resend；Wrangler vars |
 | `EMAIL_API_KEY` | 发信凭据；Runtime Secret |
 | `EMAIL_FROM` | 固定已验证发件人；Wrangler vars |
-| `APPLY_TO_EMAIL` | 正式站单一收件邮箱；Runtime Secret |
+| `APPLY_TO_EMAIL` | 正式站单一收件邮箱，申请和项目提交共用；Runtime Secret |
 | `TERMS_VERSION` | 等于须知最后更新日期；Wrangler vars |
 | `RESUME_MAX_MB` | 与站点限制一致，5MiB；Wrangler vars |
 | `RESUME_STORAGE_MAX_MB` | 后台保存简历的总量上限，缺省 8192；测试站为 1024；Wrangler vars |
