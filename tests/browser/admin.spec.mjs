@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('admin pages need a session; listing, detail, changes, download, delete and statistics work at phone width', async ({ page }) => {
+test('admin pages need a session; listing, detail, changes, download, delete and statistics work at phone width', async ({ page, baseURL }) => {
   const remote = [];
-  page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4321')) remote.push(request.url()); });
+  page.on('request', (request) => { if (!request.url().startsWith(baseURL)) remote.push(request.url()); });
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
   for (const path of ['/admin', '/admin/application?id=x', '/admin/stats']) {
@@ -11,6 +11,9 @@ test('admin pages need a session; listing, detail, changes, download, delete and
   }
   await expect(page.getByRole('link', { name: '使用 Google 登录' })).toHaveAttribute('href', '/admin/auth/google');
   expect(await page.locator('meta[name=robots]').getAttribute('content')).toContain('noindex');
+  // The admin carries the same mark and tab icon as the site.
+  expect(await page.getByRole('banner').getByRole('img', { name: '野火', exact: true }).evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+  expect((await page.request.get(await page.locator('link[rel=icon]').getAttribute('href'))).headers()['content-type']).toBe('image/svg+xml');
   // The site's analytics tag, added outside this repository, is switched off on every admin page.
   expect(await page.evaluate(() => window['ga-disable-G-CJ0C1V3HQC'])).toBe(true);
   expect((await page.request.get('/api/admin/applications')).status()).toBe(401);
