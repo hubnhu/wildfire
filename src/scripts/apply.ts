@@ -55,13 +55,14 @@ if (form) {
     pending = true;
     submit.disabled = true;
     form.setAttribute('aria-busy', 'true');
+    // No answer within 45 seconds counts as a failed submission. Written this way because older browsers lack AbortSignal.timeout.
+    const waiting = new AbortController();
+    const deadline = setTimeout(() => waiting.abort(), 45000);
     try {
       const body = new FormData(form);
       // The project as sent, not as the select reads once the answer is back.
       const submittedProject = String(body.get('project'));
-      const response = await fetch(form.action, {
-        method: 'POST', body, headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(45000),
-      });
+      const response = await fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' }, signal: waiting.signal });
       const result = await response.json();
       if (!response.ok || result.ok !== true) {
         if (response.status === 409 && /^\d{4}-\d{2}-\d{2}$/.test(result.termsVersion || '')) {
@@ -80,6 +81,7 @@ if (form) {
     } catch {
       showError('提交没有成功，请稍后再试。');
     } finally {
+      clearTimeout(deadline);
       pending = false;
       submit.disabled = false;
       form.removeAttribute('aria-busy');
