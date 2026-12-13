@@ -10,7 +10,7 @@ import { projects, termsVersion } from '../src/lib/content.mjs';
 
 const root = resolve('dist');
 const port = Number(process.env.PORT || 4321);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const counters = new Map();
 const LOCAL_ADMIN = 'local-admin@example.invalid';
 const env = {

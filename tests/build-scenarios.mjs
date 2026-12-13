@@ -271,7 +271,7 @@ try {
   await writeFile(projectPath, JSON.stringify(data)); build();
   await page.goto('/');
   assert.equal(await recruitmentCard.locator('.status').textContent(), '已上线 · 招募中');
-  assert.equal(await recruitmentCard.locator('.status').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 106, 43)');
+  assert.equal(await recruitmentCard.locator('.status').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 153, 63)');
   assert.equal(await recruitmentCard.locator('.status').evaluate((element) => element.scrollWidth <= element.clientWidth), true);
   await jsPage.goto('/apply?project=synthetic-project');
   assert.equal(await jsPage.locator('#f-project').inputValue(), 'synthetic-project');

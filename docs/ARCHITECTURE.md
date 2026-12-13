@@ -4,6 +4,8 @@
 
 Astro 从 JSON 生成静态页面。`src/lib/content.mjs` 集中维护发布及申请过滤、岗位表和名称查找、站点发起人、表单枚举及须知版本。`worker/index.mjs` 通过 Workers Static Assets 提供资源，优先处理 `/api/*` 和 `/admin/*`，未知 API 返回 404；页面不依赖 JavaScript 阅读。
 
+标志素材在 `src/assets/brand/`，是设计方交付的整包；页面只引用其中的火焰、深色底标志和单色白标志，未被引用的文件不进入构建产物。其中英文和双语标志的英文是依赖系统字体的文字，转成路径前不上页面，页眉的 WILDFIRE 由样式排出。`src/assets/site/` 是由标志生成的主屏图标和分享图：分享图全站共用，上面有首页主标题，主标题改动时要重做。主色 `--accent` 与标志的火焰同色。
+
 申请路径：访客 → POST /api/apply → 同源及格式检查 → 限流 → 有界读取 multipart → 蜜罐、字段和附件校验 → 须知及配置一致性 → 简历写入 R2、记录写入 D1 → Resend → 固定收件箱。字段见 `src/pages/apply.astro` 和 `worker/validation.mjs`，变量见 [CONTRIBUTING](../CONTRIBUTING.md#环境变量)。
 
 - 请求必须是 POST、multipart/form-data；返回 JSON 或无 JS 的 HTML。
