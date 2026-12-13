@@ -5,4 +5,5 @@ const { terms } = Astro.props;
   <h2>{clause.title}</h2>
   {clause.paragraphs.map((paragraph) => <p class="secondary">{paragraph}</p>)}
   {clause.items.length > 0 && <ul class="list">{clause.items.map((item) => <li>{item}</li>)}</ul>}
+  {(clause.closing ?? []).map((paragraph) => <p class="secondary">{paragraph}</p>)}
 </section>)}

@@ -95,6 +95,7 @@ const steps = [
         </div>
       </div>
       <div id="project-scroller" data-scroller="projects" class="project-scroller" tabindex="0" role="region" aria-label="正在做的项目，可左右滚动">{projects.map((project) => <ProjectCard project={project} />)}</div>
+      <p class="submit-entry body-large">没有想加入的，但手上有自己的项目或想法？ <a class="text-link entry-link" href="/submit" data-submit-entry="projects">提交项目 →</a></p>
     </div>
   </section>
   <section id="join" class="panel">
@@ -117,8 +118,9 @@ const steps = [
     <div class="stack"><div class="eyebrow">我是谁</div><h2>{founder.name}</h2><div class="qr-block stack gap-8"><a href="/assets/xhs-qr.png" target="_blank" rel="noopener noreferrer" aria-label="查看白老师的小红书二维码大图"><img src="/assets/xhs-qr.png" class="qr" width="180" height="180" alt="白老师的小红书主页二维码" loading="lazy" /></a><div class="small muted">用小红书扫一扫，点击二维码查看大图</div>{founder.xhsId && <div class="small muted">小红书号：{founder.xhsId}</div>}<a class="text-link note" href={founder.xhsUrl} target="_blank" rel="noopener noreferrer">或者直接打开我的小红书主页 →</a></div></div>
     <div class="stack gap-22 body-large secondary">{founder.bio.map((paragraph) => <p>{paragraph}</p>)}<a href={`/initiators/${founder.slug}`} class="button button-outline">看我发起的项目 →</a></div>
   </div></section>}
-  <section id="apply" class="light"><div class="container two-column"><div class="stack gap-20"><div class="eyebrow">申请</div><h2>想来试试？</h2><p class="body-large secondary measure-narrow">面向在校大学生，也面向想转行、想积攒经验的人。看的是你肯不肯做事。</p><a class="button" href="/apply">申请加入</a></div></div></section>
+  <section id="apply" class="light"><div class="container two-column"><div class="stack gap-20"><div class="eyebrow">申请</div><h2>想来试试？</h2><p class="body-large secondary measure-narrow">面向在校大学生，也面向想转行、想积攒经验的人。看的是你肯不肯做事。</p><a class="button" href="/apply">申请加入</a><p class="body-large">当然，如果想带着自己的项目来野火，欢迎<a class="text-link entry-link" href="/submit" data-submit-entry="join">提交项目</a>。</p></div></div></section>
 </Layout>
 <script>
   import '../scripts/projects';
+  import '../scripts/submit-entry';
 </script>

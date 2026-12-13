@@ -11,6 +11,9 @@ export const initiatorProjects = (slug, items = projects) => publishedProjects(i
 export const termsVersion = terms.version;
 export const termsLabel = termsVersion || site.termsDraftLabel;
 export const statusOptions = { student: '在校学生', switch: '已经工作，想转行', other: '其他' };
+// The two kinds of help a submitted project can ask for, and the size limit of its one optional file.
+export const supportOptions = { lead: '有项目想法，希望有人协助牵头推进。', partners: '自己能够牵头推进，希望找到感兴趣的参与伙伴。' };
+export const submissionFileMaxMb = 10;
 export const roleNames = Object.fromEntries(roles.map(({ id, name }) => [id, name]));
 export const applicationProjectOptions = (items = projects) => publishedProjects(items);
 export const applicationProjects = (items = projects) => publishedProjects(items).filter(canApplyToProject);

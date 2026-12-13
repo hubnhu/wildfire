@@ -217,6 +217,13 @@ test('DOC must have compound-document signature', async () => {
   await assert.rejects(validateResume(new File(['fake'], 'resume.doc', { type: 'application/msword' })), /有效的 Word/);
 });
 
+test('an unticked consent is refused in the words the page uses', async () => {
+  const body = form(); body.set('tos', 'no');
+  const response = await handleApply(request(body), environment(), options);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).message, '请阅读并同意参与须知。');
+});
+
 test('duplicate fields, unknown role and multiple resumes cannot bypass validation', async () => {
   for (const mutate of [
     (body) => body.append('name', 'duplicate'), (body) => body.append('role', 'invalid'), (body) => body.append('resume', pdf()),

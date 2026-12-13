@@ -12,7 +12,7 @@ const text = (raw, maxLength, required = false) => {
   return value;
 };
 
-const scalar = (form, name, maxLength, required = false) => {
+export const scalar = (form, name, maxLength, required = false) => {
   const values = form.getAll(name);
   if (values.length > 1) throw new ApplicationError('请检查填写内容。');
   return text(values[0] ?? '', maxLength, required);
@@ -29,52 +29,67 @@ export function validateProfile(input) {
   return { name, contact, time, status };
 }
 
+// Extension → accepted MIME types (the first is the one sent on) and the entry an Office ZIP of that kind must hold.
+const documentTypes = {
+  pdf: { mime: ['application/pdf'] },
+  doc: { mime: ['application/msword', 'application/vnd.ms-word'] },
+  docx: { mime: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'], entry: 'word/document.xml' },
+  ppt: { mime: ['application/vnd.ms-powerpoint'] },
+  pptx: { mime: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip'], entry: 'ppt/presentation.xml' },
+};
+export const fileExtension = (name) => name.split('.').pop().toLowerCase();
+export const documentContentType = (name) => documentTypes[fileExtension(name)]?.mime[0];
+export const unsafeFileName = (name) => name.length > 180 || /[\x00-\x1f\x7f/\\]/.test(name);
+
+// Reads ZIP directory names without inflating attacker-controlled compressed data.
+async function zipHolds(file, entry) {
+  const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+  const view = new DataView(tail.buffer);
+  let eocd = -1;
+  for (let index = tail.length - 22; index >= 0; index--) {
+    if (view.getUint32(index, true) === 0x06054b50 && index + 22 + view.getUint16(index + 20, true) === tail.length) { eocd = index; break; }
+  }
+  if (eocd < 0 || view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) return false;
+  const directorySize = view.getUint32(eocd + 12, true);
+  const offset = view.getUint32(eocd + 16, true);
+  if (directorySize > 256 * 1024 || offset + directorySize > file.size - 22) return false;
+  const directory = new Uint8Array(await file.slice(offset, offset + directorySize).arrayBuffer());
+  const directoryView = new DataView(directory.buffer);
+  const names = new Set();
+  let position = 0;
+  while (position + 46 <= directory.length) {
+    if (directoryView.getUint32(position, true) !== 0x02014b50) return false;
+    const nameSize = directoryView.getUint16(position + 28, true);
+    const extraSize = directoryView.getUint16(position + 30, true);
+    const commentSize = directoryView.getUint16(position + 32, true);
+    const next = position + 46 + nameSize + extraSize + commentSize;
+    if (next > directory.length) return false;
+    names.add(new TextDecoder().decode(directory.slice(position + 46, position + 46 + nameSize)));
+    position = next;
+  }
+  return position === directory.length && names.has('[Content_Types].xml') && names.has(entry);
+}
+
+// 'type' when the name or declared type is not one of `extensions`, 'content' when the bytes are not that kind of
+// file, null when it passes. This is a signature check, not a full parse or a virus scan.
+export async function documentProblem(file, extensions) {
+  const extension = fileExtension(file.name);
+  const kind = extensions.includes(extension) ? documentTypes[extension] : null;
+  if (!kind || (file.type && file.type !== 'application/octet-stream' && !kind.mime.includes(file.type))) return 'type';
+  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  const starts = (signature) => signature.every((byte, index) => byte === head[index]);
+  if (extension === 'pdf') return starts([0x25, 0x50, 0x44, 0x46, 0x2d]) ? null : 'content';
+  if (!kind.entry) return starts([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) ? null : 'content';
+  return starts([0x50, 0x4b, 0x03, 0x04]) && await zipHolds(file, kind.entry) ? null : 'content';
+}
+
 export async function validateResume(file, maxMb = site.resumeMaxMb) {
   if (!file || typeof file === 'string' || !file.name || file.size === 0) throw new ApplicationError('请选择简历文件。');
   if (file.size > maxMb * 1024 * 1024) throw new ApplicationError(`简历不能超过 ${maxMb}MB。`, 413);
-  if (file.name.length > 180 || /[\x00-\x1f\x7f/\\]/.test(file.name)) throw new ApplicationError('请检查简历文件名。');
-  const extension = file.name.split('.').pop().toLowerCase();
-  const mimeTypes = {
-    pdf: ['application/pdf'],
-    doc: ['application/msword', 'application/vnd.ms-word'],
-    docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
-  };
-  if (!mimeTypes[extension] || (file.type && file.type !== 'application/octet-stream' && !mimeTypes[extension].includes(file.type))) throw new ApplicationError('简历只支持 PDF、DOC 或 DOCX。');
-  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-  if (extension === 'pdf') {
-    if (new TextDecoder().decode(head.slice(0, 5)) !== '%PDF-') throw new ApplicationError('请上传有效的 PDF 文件。');
-  } else if (extension === 'doc') {
-    const signature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-    if (!signature.every((byte, index) => byte === head[index])) throw new ApplicationError('请上传有效的 Word 文件。');
-  } else {
-    if (head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 0x03 || head[3] !== 0x04) throw new ApplicationError('请上传有效的 Word 文件。');
-    // Read ZIP directory names without inflating attacker-controlled compressed data.
-    const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
-    const view = new DataView(tail.buffer);
-    let eocd = -1;
-    for (let index = tail.length - 22; index >= 0; index--) {
-      if (view.getUint32(index, true) === 0x06054b50 && index + 22 + view.getUint16(index + 20, true) === tail.length) { eocd = index; break; }
-    }
-    if (eocd < 0 || view.getUint16(eocd + 4, true) !== 0 || view.getUint16(eocd + 6, true) !== 0) throw new ApplicationError('请上传有效的 Word 文件。');
-    const directorySize = view.getUint32(eocd + 12, true);
-    const offset = view.getUint32(eocd + 16, true);
-    if (directorySize > 256 * 1024 || offset + directorySize > file.size - 22) throw new ApplicationError('请上传有效的 Word 文件。');
-    const directory = new Uint8Array(await file.slice(offset, offset + directorySize).arrayBuffer());
-    const directoryView = new DataView(directory.buffer);
-    const names = new Set();
-    let position = 0;
-    while (position + 46 <= directory.length) {
-      if (directoryView.getUint32(position, true) !== 0x02014b50) throw new ApplicationError('请上传有效的 Word 文件。');
-      const nameSize = directoryView.getUint16(position + 28, true);
-      const extraSize = directoryView.getUint16(position + 30, true);
-      const commentSize = directoryView.getUint16(position + 32, true);
-      const next = position + 46 + nameSize + extraSize + commentSize;
-      if (next > directory.length) throw new ApplicationError('请上传有效的 Word 文件。');
-      names.add(new TextDecoder().decode(directory.slice(position + 46, position + 46 + nameSize)));
-      position = next;
-    }
-    if (position !== directory.length || !names.has('[Content_Types].xml') || !names.has('word/document.xml')) throw new ApplicationError('请上传有效的 Word 文件。');
-  }
+  if (unsafeFileName(file.name)) throw new ApplicationError('请检查简历文件名。');
+  const problem = await documentProblem(file, ['pdf', 'doc', 'docx']);
+  if (problem === 'type') throw new ApplicationError('简历只支持 PDF、DOC 或 DOCX。');
+  if (problem) throw new ApplicationError(fileExtension(file.name) === 'pdf' ? '请上传有效的 PDF 文件。' : '请上传有效的 Word 文件。');
 }
 
 export async function validateApplication(form) {
