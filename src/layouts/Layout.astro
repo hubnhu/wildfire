@@ -2,6 +2,8 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import Icons from '../components/Icons.astro';
+import share from '../assets/site/share.png';
 const { title, description, home = false, noindex = false, canonical } = Astro.props;
 
 const siteOrigin = Astro.site ? Astro.site.origin : 'https://wildfire.hubn.com';
@@ -23,6 +25,12 @@ const canonicalUrl = canonical ?? (pathname === '/' ? `${siteOrigin}/` : `${site
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:locale" content="zh_CN" />
+    <meta property="og:image" content={`${siteOrigin}${share.src}`} />
+    <meta property="og:image:width" content={String(share.width)} />
+    <meta property="og:image:height" content={String(share.height)} />
+    <meta property="og:image:alt" content="野火 Wildfire：真项目，缺人做。想做事的人，缺机会。" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <Icons />
   </head>
   <body><Header home={home} /><main><slot /></main><Footer /></body>
 </html>

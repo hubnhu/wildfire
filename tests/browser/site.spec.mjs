@@ -19,6 +19,14 @@ async function fillForm(page) {
   await page.locator('[name=tos]').check();
 }
 
+const loaded = (image) => image.evaluate((element) => element.complete && element.naturalWidth > 0);
+// The content type this site answers with for the address a tag in the page's head points to.
+async function served(page, selector, attribute) {
+  const address = new URL(await page.locator(selector).getAttribute(attribute), page.url());
+  const response = await page.request.get(address.pathname);
+  return response.ok() ? response.headers()['content-type'] : `status ${response.status()}`;
+}
+
 test('page routes: mobile overflow, metadata, external requests, labels and keyboard focus', async ({ page, baseURL }) => {
   const remote = [];
   page.on('request', (request) => { if (new URL(request.url()).origin !== new URL(baseURL).origin) remote.push(request.url()); });
@@ -30,6 +38,16 @@ test('page routes: mobile overflow, metadata, external requests, labels and keyb
     expect(await page.locator('html').getAttribute('lang')).toBe('zh-CN');
     expect(await page.title()).toContain('野火');
     expect(await page.locator('meta[name=description]').getAttribute('content')).toBeTruthy();
+    // The mark in the header and the footer is a picture that loaded, named for people who cannot see it.
+    expect(await loaded(page.getByRole('banner').getByRole('img', { name: '野火', exact: true }))).toBe(true);
+    expect(await loaded(page.getByRole('contentinfo').getByRole('img', { name: '野火 Wildfire' }))).toBe(true);
+    await expect(page.getByRole('banner').getByRole('link', { name: '野火 WILDFIRE' })).toHaveAttribute('href', route === '/' ? '#top' : '/');
+    // The tab icon, the home-screen icon and the picture shown when a link is shared all exist as what they claim to be.
+    expect(await served(page, 'link[rel=icon]', 'href')).toBe('image/svg+xml');
+    expect(await served(page, 'link[rel=apple-touch-icon]', 'href')).toBe('image/png');
+    expect(await page.locator('meta[property="og:image"]').getAttribute('content')).toMatch(/^https:\/\/wildfire\.hubn\.com\/.+\.png$/);
+    expect(await served(page, 'meta[property="og:image"]', 'content')).toBe('image/png');
+    expect(await page.locator('meta[name="twitter:card"]').getAttribute('content')).toBe('summary_large_image');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const anchor of await page.locator('a').all()) {
       if ((await anchor.textContent()).includes('申请')) {

@@ -1,0 +1,5 @@
+---
+import logo from '../assets/brand/wildfire-logo-dark.svg';
+const { href, label } = Astro.props;
+---
+<a href={href} class="brand"><img src={logo.src} alt="野火" width="77" height="30" /><span class="brand-en">{label}</span></a>
