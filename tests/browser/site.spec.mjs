@@ -259,6 +259,36 @@ test('pending prevents duplicate posts; success and failure display correctly an
   expect(await page.evaluate(() => window.dataLayer)).toEqual([started(), succeeded()]);
 });
 
+test('an application still goes through in a browser without the newer timeout helper', async ({ page }) => {
+  // Safari before iOS 16 has no AbortSignal.timeout.
+  await page.addInitScript(() => { delete AbortSignal.timeout; });
+  const posts = [];
+  await page.route('**/api/apply', (route) => { posts.push(route.request().method()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await page.goto('/apply');
+  expect(await page.evaluate(() => 'timeout' in AbortSignal)).toBe(false);
+  await fillForm(page);
+  await page.getByRole('button', { name: '提交申请' }).click();
+  await expect(page.getByRole('heading', { name: '收到了' })).toBeVisible();
+  expect(posts).toEqual(['POST']);
+});
+
+test('no answer to an application within forty-five seconds is a failed submission', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/apply');
+  await fillForm(page);
+  await page.route('**/api/apply', () => {});
+  const submit = page.getByRole('button', { name: '提交申请' });
+  await submit.click();
+  await expect(submit).toBeDisabled();
+  await page.clock.runFor(44000);
+  await expect(submit).toBeDisabled();
+  await expect(page.locator('#form-error')).toBeHidden();
+  await page.clock.runFor(1000);
+  await expect(page.locator('#form-error')).toHaveText('提交没有成功，请稍后再试。');
+  await expect(submit).toBeEnabled();
+  await expect(page.locator('#f-name')).toHaveValue('浏览器测试');
+});
+
 test('successful project submission preserves dataLayer and adds only the start and the success for that project', async ({ page }) => {
   await page.goto('/apply?project=point');
   await page.evaluate(() => { window.dataLayer = [{ event: 'existing_event' }]; });
